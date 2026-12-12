@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Remote Access – Host</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); font-size: 12px; }
+  .pill.ok { color: #fff; background: var(--accent); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  canvas#preview { width: 100%; max-height: 220px; background: #000; border-radius: 6px; object-fit: contain; border: 1px solid var(--line); margin-top: 10px; }
+  #log { height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 11px; color: var(--dim); white-space: pre-wrap; }
+  label { cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Easy Remote Access · Host</h1>
+    <p>Keep this tab open while sharing. Closing it ends sharing.</p>
+  </div>
+
+  <section class="card">
+    <h2>Status</h2>
+    <div class="row">
+      <span id="state" class="pill">starting…</span>
+      <span id="target" style="color:var(--dim)"></span>
+    </div>
+    <p id="note"></p>
+    <p class="err" id="err" role="alert"></p>
+    <canvas id="preview" hidden></canvas>
+  </section>
+
+  <section class="card" id="ctlCard" hidden>
+    <h2>Session</h2>
+    <div class="row">
+      <label><input type="checkbox" id="ctl" checked> Allow viewers to control the shared tab</label>
+    </div>
+    <p>Control uses Chrome's debugger interface, so Chrome shows a "debugging this browser" banner while a viewer is connected with control on. Untick for view-only.</p>
+    <div class="row"><button id="stop" class="danger">Stop sharing</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <div id="log" aria-live="polite"></div>
+  </section>
+</main>
+<script src="relay.js"></script><script src="host.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Easy Remote Access",
+  "version": "3.9.3",
+  "description": "Remote browser access with consent-based group membership and admin connections.",
+  "minimum_chrome_version": "127",
+  "action": {
+    "default_title": "Easy Remote Access",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "debugger",
+    "tabs",
+    "storage",
+    "offscreen",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://easy-remote-access.pages.dev/*",
+    "https://vamsegwlozudrqljuznu.supabase.co/*",
+    "https://ntfy.sh/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://easy-remote-access.pages.dev/*"
+      ],
+      "js": [
+        "group-detector.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

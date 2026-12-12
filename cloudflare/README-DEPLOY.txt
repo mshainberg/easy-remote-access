@@ -1,0 +1,22 @@
+EASY REMOTE ACCESS v3.9.5 — DEPLOYMENT
+
+1. Upload the contents of this cloudflare/ folder to the ROOT of your existing Cloudflare Pages project:
+   https://easy-remote-access.pages.dev/
+2. Replace the existing extension files with the contents of extension/ and reload it at chrome://extensions.
+3. No Supabase SQL migration is required for this update.
+
+Fixes in this build:
+- Prevents repeated extension device-info messages from rebuilding the Groups dashboard while menus are open.
+- Settings menus close only on a real outside click; menu controls and touch interactions are not treated as outside clicks.
+- On the sign-in / Groups landing screen, hides the duplicate global gear and places the page settings gear at the far right of the Groups header row. The settings panel opens beneath that right-aligned gear.
+- Connection viewer explicitly exits organization fullscreen mode and hides the group panel before displaying remote video.
+- View switching now hides the previous view, including a previously active connection stage.
+
+Validation performed: inline website JavaScript syntax, extension JavaScript syntax, extension manifest JSON, and ZIP integrity.
+
+A live Supabase deployment and a real two-device connection test have not been performed. WebRTC behavior still needs to be verified on two devices and networks.
+
+
+Version 3.9.9: run the NEW final SQL section in supabase-migration.sql to enable admin-generated join links. Deploy the cloudflare folder and reload the extension from the extension folder. Admins can use Copy join link in a group dashboard. Links expire after 30 days.
+
+Legal pages added: /privacy and /terms. Deploy the entire cloudflare/ folder so privacy.html, terms.html, and _redirects are included.

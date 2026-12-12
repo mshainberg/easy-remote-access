@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Easy Remote Access</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { width: 340px; padding: 16px; }
+  h1 { font-size: 14px; }
+  .stack { display: grid; gap: 8px; margin: 12px 0; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > button { flex: 1; }
+  small { color: var(--dim); display: block; font-size: 11px; }
+  .who { background: var(--soft); border-radius: 8px; padding: 10px; margin: 10px 0; word-break: break-word; font-weight: 600; }
+  .qrwrap { display: flex; justify-content: center; margin: 10px 0 6px; }
+  #qr { padding: 8px; border: 2px solid var(--accent); border-radius: 10px; line-height: 0; background: #fff; }
+  .link { font-size: 11px; word-break: break-all; text-align: center; margin: 4px 0 8px; user-select: all; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
+  details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+  summary { cursor: pointer; font-weight: 600; }
+  label.opt { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; cursor: pointer; color: var(--text); }
+  label.opt span small { margin-top: 2px; }
+  input[type="checkbox"] { width:18px; height:18px; flex:0 0 18px; margin:2px 0 0; accent-color:var(--accent); }
+  label.opt span { min-width:0; line-height:1.4; }
+  label.opt span small { white-space:normal; overflow-wrap:anywhere; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>Easy Remote Access</h1>
+
+  <section id="idle">
+    <p><span class="dot"></span><span id="idleMsg">Waiting for a connection request.</span></p>
+    <p id="groupPageNotice" hidden style="padding:8px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere"></p>
+    <p id="managedBy" hidden style="margin:0 0 8px;font-size:12px;color:var(--dim)">Group access approved: <b id="managedByNames"></b> — manage access below.</p>
+    <p style="margin-bottom:0">On another device scan this QR code or open the link:</p>
+    <div class="qrwrap"><div id="qr" aria-label="QR code for the connection link"></div></div>
+    <div class="link" id="link"></div>
+    <div class="row">
+      <button id="copy" class="primary">Copy link</button>
+      <button id="newcode" title="Generate a new link and code">New link</button>
+    </div>
+    <small style="margin-top:6px;text-align:center">Code: <b id="code">…</b></small>
+
+    <details id="settings">
+      <summary>Connection settings</summary>
+      <p style="margin:8px 0;color:var(--dim)">Every new connection requires your approval. Group admins can only use ongoing access after you explicitly approve a group request.</p>
+      <label class="opt"><input type="checkbox" id="notifyConnections" checked>
+        <span>Desktop alerts for connection requests<small>Show a Chrome notification when someone asks to connect.</small></span></label>
+      <label class="opt"><input type="checkbox" id="notifyGroups" checked>
+        <span>Desktop alerts for group requests<small>Show a notification when a group admin asks to add this device.</small></span></label>
+      <label class="opt"><input type="checkbox" id="autoOpenPopup" checked>
+        <span>Automatically open the approval popup<small>Turn this off to keep the request badge and desktop notifications without opening the popup.</small></span></label>
+    </details>
+
+    <details id="adminDetails">
+      <summary>Group access</summary>
+      <small style="display:block;margin-bottom:6px">Any admin in an approved group can connect to this device without asking each time. Revoke a group here to require approval again. Revoking applies to this account's devices in that group.</small>
+      <div id="adminList" class="stack" style="margin:8px 0"></div>
+      <small id="adminEmpty">No group access has been approved yet.</small>
+    </details>
+  </section>
+
+  <section id="groupJoinRequest" hidden>
+    <p><b>A group admin is asking to add this device to a group.</b></p>
+    <div class="who" id="groupJoinWho"></div>
+    <small style="display:block;margin:0 0 12px;color:var(--bad)">Approving adds this device to the group. If no ERA account is linked yet, the group page will open so you can create an account or sign in to finish joining. Once joined, every admin in this group can connect to this device without asking again. You can revoke this group access later in Group access.</small>
+    <div class="row"><button id="groupJoinAccept" class="primary">Approve and join group</button><button id="groupJoinDecline" class="danger">Decline</button></div>
+  </section>
+
+  <section id="request" hidden>
+    <p id="reqMsg">A device wants to connect:</p>
+    <div class="who" id="who"></div>
+    <small id="adminWarn" hidden style="display:block;margin:-4px 0 10px;color:var(--bad)">Approving gives all admins in this group ongoing access to this device without asking you each time. It does not start a connection right now. You can revoke this group's access in Group access, or decline now.</small>
+    <div class="row">
+      <button id="accept" class="primary">Accept</button>
+      <button id="decline" class="danger">Decline</button>
+    </div>
+  </section>
+
+  <section id="share" hidden>
+    <p>Couldn't start sharing automatically.</p>
+    <div class="stack">
+      <button id="tab" class="primary">Share this tab</button>
+      <button id="cancel" class="danger">Cancel</button>
+    </div>
+    <small>Open the normal web page you want to share, then press the button. Only the tab is shared, never your whole screen. The viewer can switch between your open tabs from a list. Chrome shows a recording indicator, and a "debugging" banner while a viewer is controlling a tab.</small>
+  </section>
+
+  <section id="sharing" hidden>
+    <p><span class="dot"></span><span id="shareMsg">Sharing is on.</span></p>
+    <div class="who" id="shareWho"></div>
+    <div class="stack"><button id="stop" class="danger">Stop sharing</button></div>
+  </section>
+
+  <p class="err" id="err" role="alert"></p>
+  <script src="qrcode.js"></script>
+  <script src="config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

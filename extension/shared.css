@@ -1,0 +1,20 @@
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap");
+:root {
+  --bg: #ffffff; --panel: #ffffff; --line: #0000ff; --text: #0000ff; --dim: #4040ff;
+  --accent: #0000ff; --warn: #0000ff; --bad: #c4001a; --soft: #eef0ff;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+h1 { font-size: 15px; margin: 0 0 4px; letter-spacing: .04em; }
+p { margin: 6px 0; color: var(--dim); }
+a { color: var(--accent); }
+button { font: inherit; color: var(--accent); background: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--soft); }
+button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #0000cc; }
+button.danger { color: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+textarea, input[type=text] { width: 100%; font: 11px/1.4 inherit; font-family: inherit; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; }
+.err { color: var(--bad); min-height: 1.2em; }
