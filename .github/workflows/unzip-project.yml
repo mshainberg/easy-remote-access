@@ -1,0 +1,48 @@
+
+name: Extract Easy Remote Access ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        run: |
+          ZIP="Easy-Remote-Access-Google-Sign-In-Fix-v3.11.1.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "ZIP file not found: $ZIP"
+            exit 1
+          fi
+
+          mkdir -p /tmp/era-extract
+          unzip -o "$ZIP" -d /tmp/era-extract
+
+          CLOUDFLARE=$(find /tmp/era-extract -type d -name cloudflare -print -quit)
+          EXTENSION=$(find /tmp/era-extract -type d -name extension -print -quit)
+
+          if [ -z "$CLOUDFLARE" ] || [ -z "$EXTENSION" ]; then
+            echo "Could not find both cloudflare and extension folders."
+            exit 1
+          fi
+
+          rm -rf cloudflare extension
+          cp -a "$CLOUDFLARE" ./cloudflare
+          cp -a "$EXTENSION" ./extension
+
+      - name: Save extracted files to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cloudflare extension
+          git commit -m "Extract Easy Remote Access project ZIP" || echo "No changes to commit"
+          git push
