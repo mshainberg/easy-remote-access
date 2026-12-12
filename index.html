@@ -1051,6 +1051,21 @@ for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).oninput=()=
 function setSettingsMenu(menuId,buttonId,open){
   const menu=$(menuId),button=$(buttonId);
   menu.hidden=!open;button.setAttribute('aria-expanded',String(open));
+  if(open){
+    // Keep the panel inside the viewport even when its gear is at either screen edge.
+    menu.style.position='fixed';
+    menu.style.right='auto';
+    menu.style.width=Math.min(360,Math.max(0,window.innerWidth-24))+'px';
+    const rect=button.getBoundingClientRect();
+    const width=menu.getBoundingClientRect().width;
+    const height=menu.getBoundingClientRect().height;
+    const left=Math.max(12,Math.min(rect.right-width,window.innerWidth-width-12));
+    let top=rect.bottom+6;
+    if(top+height>window.innerHeight-12)top=Math.max(12,rect.top-height-6);
+    menu.style.left=left+'px';
+    menu.style.top=top+'px';
+    menu.style.maxHeight=Math.max(120,window.innerHeight-24)+'px';
+  }
 }
 $('globalSettingsBtn').onclick=(e)=>{e.stopPropagation();const m=$('globalSettingsMenu');setSettingsMenu('globalSettingsMenu','globalSettingsBtn',m.hidden);};
 if($('pageSettingsBtn')) $('pageSettingsBtn').onclick=(e)=>{e.stopPropagation();const m=$('pageSettingsMenu');setSettingsMenu('pageSettingsMenu','pageSettingsBtn',m.hidden);};
@@ -1083,7 +1098,9 @@ $('orgGoogleSignIn').onclick=async()=>{
     const {error}=await sb.auth.signInWithOAuth({
       provider:'google',
       // Keep the requested route, but never carry stale OAuth tokens or errors into a new redirect.
-      options:{redirectTo:`${location.origin}${location.pathname}`}
+      // Return first-time Google sign-ins to the Groups workspace, not the connection home screen.
+      // Preserve a group invite URL when authentication started from a group link.
+      options:{redirectTo:window.__requestedOrgSlug?`${location.origin}${location.pathname}`:`${location.origin}/?view=groups`}
     });
     if(error)throw error;
   }catch(e){
@@ -1293,6 +1310,9 @@ $('room').addEventListener('input', () => { const c = parseRoom($('room').value)
   const first=parts[0]||'';const slug=first&&!/^(index|index\.html|api)$/i.test(first)?first:'';
   if(slug){window.__requestedOrgSlug=slug;showView('orgPanel');}
 })();
+// A Google OAuth return to /?view=groups should open the Groups workspace before session refresh.
+const groupsReturnView=new URLSearchParams(location.search).get('view')==='groups';
+if(groupsReturnView&&!window.__requestedOrgSlug)showView('orgPanel');
 // Supabase's browser client consumes the OAuth callback during getSession().
 // Wait for that initialization, clean callback credentials from the address bar,
 // then render the current route exactly once.
