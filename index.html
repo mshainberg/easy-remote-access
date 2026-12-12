@@ -1,0 +1,1318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0000ff">
+<title>Easy Remote Access</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#fff; --text:#0000ff; --dim:#4040ff; --line:#0000ff; --soft:#eef0ff; --bad:#c4001a; color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { height: 100dvh; background: var(--bg); color: var(--text); font: 13px/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; display: flex; flex-direction: column; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header b { letter-spacing: .02em; }
+  .pill { padding: 1px 10px; border-radius: 99px; border: 1px solid var(--line); font-size: 12px; }
+  .pill.ok { color: #fff; background: var(--text); } .pill.bad { color: var(--bad); border-color: var(--bad); }
+  .dim { color: var(--dim); } .grow { flex: 1; }
+  button, input[type=text], input[type=password], select { font: inherit; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-height: 34px; }
+  select#tabSwitch { max-width: 160px; }
+  button { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  button:hover:not(:disabled) { background: var(--soft); }
+  button[aria-pressed=true] { background: var(--text); color: #fff; }
+  button.primary { background: var(--text); color: #fff; font-weight: 600; } button.primary:hover:not(:disabled) { background: #0000cc; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  @media (pointer: coarse) { button, input[type=text], input[type=password], select { min-height: 42px; } }
+
+  #setup { max-width: 640px; width: 100%; margin: 0 auto; padding: 18px 14px 40px; display: grid; gap: 14px; overflow: auto; align-content: start; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  .card p { margin: 4px 0 8px; color: var(--dim); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .auth-divider { display:flex; align-items:center; gap:12px; margin:12px 0 6px; color:var(--dim); }
+  .auth-divider::before, .auth-divider::after { content:""; height:1px; background:var(--line); opacity:.35; flex:1; }
+  .google-signin { display:flex; align-items:center; justify-content:center; gap:12px; width:100%; min-height:42px; padding:9px 14px; background:#fff; color:#202124; border:1px solid #dadce0; border-radius:6px; font:500 14px Arial,sans-serif; }
+  .google-signin:hover:not(:disabled) { background:#f8faff; border-color:#c6c6c6; }
+  .google-signin svg { width:20px; height:20px; flex:0 0 20px; }
+  body.dark .google-signin { background:#fff; color:#202124; border-color:#dadce0; }
+
+  .err { color: var(--bad); min-height: 1.2em; margin: 6px 0 0; }
+  #orgPanel .card { box-shadow: 0 5px 22px rgba(0,0,255,.045); }
+  #orgList button { transition: transform .15s, box-shadow .15s; }
+  #orgList button:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,255,.10); }
+  .org-stat { padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
+  /* Full-screen organization workspace */
+  body.org-mode { overflow:hidden; }
+  body.org-mode #top, body.org-mode #setup, body.org-mode #stage, body.org-mode #fsMenu { display:none !important; }
+  body.org-mode #orgPanel { position:fixed !important; inset:0 !important; z-index:20; width:100% !important; max-width:none !important; height:100dvh; margin:0 !important; padding:0 !important; display:flex !important; flex-direction:column; gap:0 !important; overflow:hidden !important; background:var(--bg); }
+  body.org-mode #orgPanel > .org-shell-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 18px; border-bottom:1px solid var(--line); background:var(--bg); }
+  body.org-mode #orgPanel > .org-shell-body { flex:1; min-height:0; overflow:auto; padding:18px; display:grid; grid-template-columns:minmax(190px,250px) minmax(0,1fr); gap:18px; align-content:start; }
+  body.org-mode #orgPanel .org-sidebar { display:grid; gap:8px; align-content:start; }
+  body.org-mode #orgPanel .org-content { min-width:0; display:grid; gap:14px; align-content:start; }
+  body.org-mode #orgPanel .card { background:var(--bg); }
+  body.org-mode #orgPanel .org-full-card { width:100%; }
+  .org-nav { width:100%; text-align:left; background:transparent; }
+  .org-member-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+  .org-member-card { border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; }
+  .org-member-card .member-link { display:block; overflow-wrap:anywhere; margin-top:6px; }
+  .org-head-actions { display:flex; gap:8px; margin-left:auto; align-items:center; flex-wrap:wrap; }
+  .org-menu { position:relative; }
+  .org-menu-panel { position:absolute; z-index:1000; right:0; left:auto; top:calc(100% + 6px); width:min(360px, calc(100vw - 24px)); max-height:min(80dvh,680px); overflow:auto; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:14px; box-shadow:0 12px 36px #0002; display:grid; gap:10px; }
+  .org-shell-head > .org-menu { margin-left:auto; flex:0 0 auto; }
+  /* The sign-in / Groups landing screen uses its own header row. Keep its gear on the right and avoid showing the duplicate global gear. */
+  body.org-panel-active #top .org-menu { display:none !important; }
+  body.org-panel-active #orgPanel > .org-shell-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; width:100%; padding:8px 12px; }
+  body.org-panel-active #orgPanel > .org-shell-head > .org-menu { margin-left:auto; flex:0 0 auto; position:relative; }
+  body.org-panel-active #orgPanel > .org-shell-head > .org-menu .org-menu-panel { right:0; left:auto; top:calc(100% + 6px); }
+  .org-menu-panel input:not([type=color]), .org-menu-panel select, .org-menu-panel button { width:100%; min-width:0; min-height:42px; font:inherit; }
+  .org-menu-panel label { display:grid; gap:6px; min-width:0; }
+  .org-menu-panel input[type=color] { width:100%; min-height:44px; padding:4px; }
+  .member-menu[open] { z-index:50; }
+  .member-menu-panel { z-index:60; }
+  body.dark { --bg:#10131b; --text:#9aaaff; --dim:#aab4d6; --line:#5265b8; --soft:#202943; --bad:#ff7185; color-scheme:dark; }
+  body.dark button, body.dark input, body.dark select { background:#171d2b; color:var(--text); }
+  body.dark #bar, body.dark #keybar { background:#10131b; }
+  body.dark #orgPanel .card, body.dark .org-member-card, body.dark .org-stat { background:#151b29; }
+  /* Keep organization content inside the viewport; allow the workspace to scroll. */
+  body.org-mode #orgPanel, body.org-mode #orgPanel * { min-width:0; }
+  body.org-mode #orgPanel > .org-shell-body { overflow-x:hidden; overflow-y:auto; }
+  body.org-mode #orgPanel .org-content { width:100%; max-width:100%; }
+  body.org-mode #orgPanel .row { min-width:0; }
+  body.org-mode #orgPanel .row > input, body.org-mode #orgPanel .row > select { flex:1 1 180px; width:auto; max-width:100%; }
+  body.org-mode #orgPanel button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  body.org-mode #orgPanel .org-member-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); }
+  body.org-mode #orgPanel .org-member-card, body.org-mode #orgPanel .org-stat { overflow-wrap:anywhere; }
+  body.org-mode #orgPanel .org-sidebar { min-width:0; }
+  body.org-mode #orgPanel .org-nav { overflow-wrap:anywhere; }
+  @media(max-width:760px) {
+    body.org-mode #orgPanel > .org-shell-body { grid-template-columns:minmax(0,1fr); padding:10px; gap:12px; }
+    body.org-mode #orgPanel .org-sidebar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    body.org-mode #orgPanel > .org-shell-head { padding:10px; }
+    body.org-mode #orgPanel .org-head-actions { margin-left:0; width:100%; }
+  }
+  @media(max-width:420px) {
+    body.org-mode #orgPanel .org-sidebar { grid-template-columns:minmax(0,1fr); }
+    body.org-mode #orgPanel .card { padding:10px; }
+    body.org-mode #orgPanel .row > input, body.org-mode #orgPanel .row > select,
+    body.org-mode #orgPanel .row > button { flex:1 1 100%; width:100%; }
+  }
+
+
+  .org-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px; }
+  .org-list button { width:100%; min-width:0; text-align:left; padding:14px; min-height:84px; }
+  .group-title-card { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .group-title-card h2 { margin:0 0 5px; }
+  .group-title-card p { margin:0; overflow-wrap:anywhere; }
+  .group-section-title { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .group-section-title h2 { margin:0 0 10px; }
+  .org-member-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); gap:10px; }
+  .org-member-card { border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; display:grid; gap:8px; align-content:start; }
+  .member-card-head { display:flex; align-items:flex-start; gap:8px; justify-content:space-between; min-width:0; }
+  .member-card-head strong { overflow-wrap:anywhere; }
+  .member-role { border:1px solid var(--line); border-radius:99px; padding:1px 8px; font-size:11px; white-space:nowrap; }
+  .member-menu { position:relative; flex:0 0 auto; }
+  .member-menu summary { cursor:pointer; list-style:none; border:1px solid var(--line); border-radius:6px; padding:0 8px; font-size:18px; line-height:26px; }
+  .member-menu summary::-webkit-details-marker { display:none; }
+  .member-menu-panel { position:absolute; z-index:15; right:0; top:30px; width:min(230px,calc(100vw - 44px)); padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); box-shadow:0 8px 24px #0002; display:grid; gap:8px; }
+  .member-menu-panel input, .member-menu-panel select { width:100%; min-width:0; }
+  .member-device { display:grid; gap:4px; padding-top:8px; border-top:1px solid var(--line); min-width:0; }
+  .member-device a { overflow-wrap:anywhere; }
+  .history-list { display:grid; gap:8px; }
+  .history-row { border:1px solid var(--line); border-radius:8px; padding:10px; overflow-wrap:anywhere; }
+  #orgPanel .org-shell-head { flex:0 0 auto; }
+  #orgPanel .org-shell-body { flex:1; min-height:0; overflow:auto; padding:18px; }
+  #orgPanel .org-content { width:100%; max-width:1000px; margin:0 auto; min-width:0; display:grid; gap:14px; align-content:start; }
+  #orgPanel .org-content > .row { margin-top:0; }
+  #orgPanel .row > input, #orgPanel .row > select { flex:1 1 190px; min-width:0; max-width:100%; }
+  #orgPanel button { max-width:100%; overflow-wrap:anywhere; }
+  #orgPanel .org-member-card { overflow-wrap:anywhere; }
+  @media(max-width:520px) {
+    #orgPanel .org-shell-head { padding:10px; }
+    #orgPanel .org-shell-body { padding:10px; }
+    #orgPanel .org-head-actions { margin-left:auto; }
+    #orgPanel .group-title-card > button { width:100%; }
+    #orgPanel .row > input, #orgPanel .row > button { flex:1 1 100%; width:100%; }
+  }
+
+
+  body.org-mode #orgPanel > .org-shell-body { display:block; grid-template-columns:minmax(0,1fr); overflow-x:hidden; overflow-y:auto; padding:18px; }
+  body.org-mode #orgPanel .org-content { display:grid; width:100%; max-width:1000px; margin:0 auto; min-width:0; }
+  #orgPanel .consent-check { display:flex; align-items:flex-start; gap:10px; margin:14px 0; font-weight:600; }
+  #orgPanel .consent-check input { width:20px; height:20px; flex:0 0 auto; margin:0; }
+  body.org-mode #orgPanel .org-shell-head { display:flex; }
+
+  #stage { position:fixed; inset:0; z-index:10; width:100vw; height:100dvh; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
+  #surface { min-height:160px; }
+  .auth-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; width:100%; }
+  .auth-fields input { width:100%; min-width:0; min-height:42px; }
+  #orgPanel .org-shell-head label { display:grid; gap:5px; min-width:0; }
+  #orgPanel .org-shell-head input[type=color] { width:100%; min-height:42px; }
+  body.dark input[type=color] { background:#171d2b; color-scheme:dark; }
+  .org-menu-panel { max-height:min(75dvh,560px); overflow:auto; overscroll-behavior:contain; }
+  .org-menu-panel label { display:grid; gap:5px; min-width:0; }
+  .org-menu-panel input:not([type=color]), .org-menu-panel select { width:100%; min-width:0; min-height:40px; }
+  @media(max-width:520px) { .auth-fields { grid-template-columns:minmax(0,1fr); } }
+  /* Consistent vertical rhythm across the Groups dashboard and its sections. */
+  #groupDashboard { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-content:start; min-width:0; }
+  #groupDashboard > .card { margin:0; min-width:0; }
+  #groupDashboard .card h2 { margin:0 0 8px; line-height:1.4; }
+  #groupDashboard .card p { margin:0 0 10px; line-height:1.55; }
+  #groupDashboard .card p:last-child { margin-bottom:0; }
+  #groupDashboard .group-title-card { gap:12px; }
+  #groupDashboard .group-section-title { gap:10px; margin-bottom:10px; }
+  #groupDashboard .group-section-title h2 { margin:0; }
+  #groupDashboard .org-member-grid { gap:12px; }
+  #groupDashboard .org-member-card { gap:10px; padding:12px; }
+  #groupDashboard .member-device { gap:6px; padding-top:10px; }
+  #groupDashboard .history-list { gap:10px; }
+  #groupDashboard .history-row { padding:10px 12px; line-height:1.55; }
+  #groupDashboard .row { gap:8px; margin-top:8px; }
+  #groupDashboard .group-title-card .row { margin-top:0; }
+  #groupDashboard .err { margin:6px 0 0; }
+  #bar, #keybar { display: flex; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: #fff; align-items: center; }
+  #bar { flex-wrap: wrap; }
+  #keybar { overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); border-bottom: 0; order: 3; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  #keybar button { flex: 0 0 auto; min-width: 42px; }
+  #url { flex: 1 1 140px; min-width: 0; }
+  #surface { flex: 1; min-height: 0; position: relative; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; outline: none; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+  #surface.control { cursor: crosshair; }
+  #dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; background: rgba(0,0,255,.55); pointer-events: none; opacity: 0; transition: opacity .25s, transform .15s; }
+  #dot.big { transform: scale(1.8); }
+  #toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--text); color: #fff; padding: 6px 14px; border-radius: 99px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 4; white-space: nowrap; }
+  #toast.on { opacity: 1; }
+  #kbd { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; }
+  #fsMenu { position: fixed; top: max(8px, env(safe-area-inset-top)); right: 8px; z-index: 7; opacity: .75; border-radius: 99px; min-width: 42px; }
+  /* fullscreen (real, or CSS fallback on iOS) */
+  body.fs header { display: none; }
+  body.fs #bar { display: none; }
+  body.fs.showui #bar { display: flex; position: fixed; top: 0; left: 0; right: 56px; z-index: 6; border-bottom: 1px solid var(--line); }
+  body.fs #keybar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; }
+</style>
+</head>
+<body>
+<header id="top">
+  <b>Easy Remote Access</b>
+  <span id="state" class="pill bad">not connected</span>
+  <span id="stats" class="dim"></span>
+  <span class="grow"></span>
+  <button id="fs" hidden>⛶ Fullscreen</button>
+  <button id="disc" hidden>Disconnect</button>
+  <button id="orgToggle" class="primary" title="Groups">Create a group</button>
+  <div class="org-menu"><button id="globalSettingsBtn" aria-expanded="false" title="Page settings">⚙</button><div id="globalSettingsMenu" class="org-menu-panel" hidden><b>Appearance</b><label>Theme <select id="globalThemeSelect"><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Accent color <input id="globalAccentColor" type="color" value="#0000ff"></label></div></div>
+</header>
+
+<section id="setup">
+  <div class="card">
+    <h2>Connect</h2>
+    <p>Scan the QR code from the extension, or enter the code shown in its popup.</p>
+    <div class="row">
+      <input type="text" id="room" placeholder="XXXXX-XXXXX" maxlength="24" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="flex:1;min-width:200px;font-size:22px;letter-spacing:.1em;text-align:center;text-transform:uppercase" aria-label="Connect code">
+      <button id="connectRelay" class="primary" style="font-size:16px;padding:8px 18px">Connect</button>
+    </div>
+    <div id="pwRow" hidden>
+      <p style="margin-top:12px">This host asks for its password:</p>
+      <div class="row">
+        <input type="password" id="pw" placeholder="Password" autocomplete="current-password" style="flex:1;min-width:180px" aria-label="Password">
+        <button id="pwGo" class="primary">Unlock</button>
+        <button id="pwCancel">Cancel</button>
+      </div>
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <p id="status" class="dim"></p>
+  </div>
+  <div class="card">
+    <h2>Notes</h2>
+    <p>Works from anywhere, not just the same Wi-Fi: video and control try to go directly between the two devices (helped by STUN to get through most home routers), while the short connection handshake passes through a public relay (ntfy.sh) under a secret random name. If a direct route is blocked, the connection can fall back to a shared TURN relay; very restrictive networks or an unavailable public relay can still prevent a connection. <b>Connect</b> waits for the host to approve, unless the host is already sharing in "skip approval" mode, in which case it tries the default password (12345678) automatically and only asks you to type one if that doesn't work. Either way the host can stop or switch to view-only at any time.
+    <p><b>Touch:</b> tap = click · drag = scroll · hold then drag = drag/select · two-finger tap = right-click · double-tap = double-click. Use <b>Keys</b> for arrows, Esc, Tab, Ctrl and more.</p>
+  </div>
+</section>
+
+<section id="orgPanel" hidden>
+  <div class="org-shell-head">
+    <b>Easy Remote Access / Groups</b><span id="orgHeaderName" class="dim"></span>
+    <span class="grow"></span>
+    <div class="org-menu"><button id="pageSettingsBtn" aria-expanded="false" title="Settings">⚙</button>
+      <div id="pageSettingsMenu" class="org-menu-panel" hidden>
+        <b>Appearance</b><label>Theme <select id="themeSelect"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label>Accent color <input id="accentColor" type="color" value="#0000ff"></label>
+        <hr style="width:100%;border:0;border-top:1px solid var(--line)">
+        <b>Account</b><div id="accountSettings"></div><button id="accountSignOut">Sign out</button>
+      </div>
+    </div>
+  </div>
+  <div class="org-shell-body">
+    <main class="org-content">
+      <div class="card org-full-card" id="orgAuthCard">
+        <h2 id="orgAuthTitle">Create a group or sign in</h2>
+        <p id="orgAuthIntro">Create an account or sign in to create and manage groups. To join a group, open its exact group link.</p>
+        <div class="row auth-fields"><input id="orgUsername" type="text" placeholder="Username" autocomplete="username" maxlength="32"><input id="orgPassword" type="password" placeholder="Password (8+ characters)" autocomplete="current-password"></div>
+        <div class="row"><button id="orgSignUp" class="primary">Create account</button><button id="orgSignIn">Sign in</button></div>
+        <div class="auth-divider"><span>OR</span></div>
+        <button id="orgGoogleSignIn" class="google-signin" type="button">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.04 13.22l7.98 6.19C11.91 13.72 17.42 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.96 46.98 31.94 46.98 24.55z"/><path fill="#FBBC05" d="M10.02 28.59A14.4 14.4 0 0 1 9.25 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.58 10.78l7.44-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.45-4.88 2.3-8.18 2.3-6.58 0-12.09-4.22-14.07-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        <p class="dim" style="font-size:11px;margin-top:6px">Google sign-in creates a separate ERA account; it does not automatically merge with an existing username account.</p>
+        <p class="err" id="orgAuthError" role="alert"></p><p id="orgUserStatus" class="dim"></p>
+      </div>
+      <div id="orgWorkspace" hidden style="display:grid;gap:14px">
+        <div class="card" id="groupConsentCard" hidden>
+          <h2>Join <span id="groupConsentName">this group</span></h2>
+          <p id="groupConsentIntro">Before joining, review what group access means:</p>
+          <ul>
+            <li>Any admin in this group can connect to your registered devices without asking you each time.</li>
+            <li>Group members can see your username and registered device connection links. Admins can also view group connection history.</li>
+            <li>Your screen is not shared just by joining. A connection starts only when an admin or member connects.</li>
+            <li>You can revoke this group's ongoing device access later in the Easy Remote Access extension.</li>
+          </ul>
+          <label class="consent-check"><input id="groupConsentCheck" type="checkbox"> I understand and approve these group admin permissions.</label>
+          <div class="row"><button id="groupConsentJoin" class="primary" disabled>Join group and approve access</button><button id="groupConsentCancel">Cancel</button></div>
+          <p id="groupConsentError" class="err" role="alert"></p>
+        </div>
+        <div class="card" id="groupJoinPendingCard" hidden>
+          <h2>Join request submitted</h2>
+          <p id="groupJoinPendingText">Your request is waiting for a group admin to review it.</p>
+          <div class="row"><button id="groupJoinCheckStatus" class="primary">Check approval status</button><button id="groupJoinCancel">Cancel</button></div>
+          <p id="groupJoinPendingError" class="err" role="status"></p>
+        </div>
+        <div id="groupHome">
+          <p id="groupRouteError" class="err"></p>
+          <div class="card">
+            <h2>Create a group</h2><p>Give your group a name. Its private join address will be generated from that name.</p>
+            <div class="row"><input id="orgName" type="text" placeholder="Group name" maxlength="60"><button id="orgCreate" class="primary">Create group</button></div>
+            <p class="err" id="orgCreateError" role="alert"></p>
+          </div>
+          <div class="card"><h2>Your groups</h2><div id="orgList" class="org-list"></div><p id="orgEmpty" class="dim">You haven't joined a group yet.</p></div>
+        </div>
+        <div class="card" id="deviceRegisterCard" hidden>
+          <h2>This device</h2><p id="deviceRegisterInfo">Easy Remote Access detected its extension on this group page.</p>
+          <button id="deviceRegisterButton" class="primary">Register this device for group requests</button><p id="deviceRegisterStatus" class="dim"></p>
+        </div>
+        <div id="groupDashboard" hidden>
+          <div class="card group-title-card">
+            <div><h2 id="orgDetailsTitle">Group</h2><p id="orgDetailsRole" class="dim"></p></div>
+            <div class="row" style="margin:0"><button id="groupRefresh" title="Refresh group members">↻ Refresh</button><button id="groupJoinLink" title="Create a join link" hidden>Copy join link</button><button id="groupAddOpen" class="primary" title="Add a group member" hidden>＋ Add member</button></div>
+          </div>
+          <div class="card" id="groupAddPanel" hidden>
+            <h2>Add a member</h2>
+            <p>Enter their Easy Remote Access connection code or share link. This admin-initiated add skips the separate group-admin review; the person's extension still asks them to approve joining this group and granting its admins ongoing access to this device.</p>
+            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link"><button id="groupMemberRequest" class="primary">Request to add</button></div>
+            <p id="groupMemberRequestStatus" class="err" role="status"></p>
+          </div>
+          <div class="card" id="groupJoinRequestsCard" hidden><div class="group-section-title"><h2>Join requests</h2><span id="groupJoinRequestsCount" class="dim"></span></div><div id="groupJoinRequestsList" class="history-list"></div><p id="groupJoinRequestsEmpty" class="dim" hidden>No pending join requests.</p></div>
+          <div class="card"><div class="group-section-title"><h2>People in this group</h2><span id="groupMemberCount" class="dim"></span></div><div id="orgMembers" class="org-member-grid"></div></div>
+          <div class="card" id="groupHistoryCard" hidden><h2>Connection history</h2><p class="dim">Connections made from the group dashboard are recorded here for admins.</p><div id="groupHistoryList" class="history-list"></div><p id="groupHistoryEmpty" class="dim" hidden>No connections have been recorded yet.</p></div>
+        </div>
+      </div>
+      <div class="row"><button id="orgBack">← Back to Connect</button></div>
+    </main>
+  </div>
+</section>
+
+<section id="stage" hidden>
+  <div id="bar">
+    <button id="back" title="Back" aria-label="Back">←</button>
+    <button id="fwd" title="Forward" aria-label="Forward">→</button>
+    <button id="reload" title="Reload" aria-label="Reload">↻</button>
+    <input type="text" id="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Address" aria-label="Address">
+    <select id="tabSwitch" hidden aria-label="Switch which tab you're controlling" title="Switch tab"></select>
+    <button id="keys" aria-pressed="false" title="Show keys">⌨ Keys</button>
+    <button id="dragMode" aria-pressed="false" title="One-finger drag moves the mouse (select text, drag things)">✥ Drag</button>
+    <button id="zoomBtn" aria-pressed="false" title="Zoom: pinch to zoom, drag to pan, tap to click small buttons">🔍 Zoom</button>
+    <button id="ctlBtn" aria-pressed="true" title="Turn control on/off">🖱 Control</button>
+    <button id="fs2" title="Fullscreen">⛶</button>
+  </div>
+  <div id="surface" tabindex="0" aria-label="Remote screen">
+    <video id="video" autoplay playsinline muted></video>
+    <div id="dot"></div>
+    <div id="toast" role="status"></div>
+  </div>
+  <div id="keybar" hidden></div>
+</section>
+<button id="fsMenu" hidden aria-label="Show or hide controls">☰</button>
+<textarea id="kbd" aria-hidden="true" tabindex="-1" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const enc = (s) => new TextEncoder().encode(s);
+let pc = null, dc = null, hostCtl = true, hostW = 1280, statsTimer = null;
+let pendingGroupHistoryIntent = null, groupHistoryId = null, groupHistoryCloseRequested = false, connectionWatchdog = null, historyDisconnectTimer = null;
+// Relay address: ntfy.sh by default. Can be overridden for self-hosting via localStorage 'eraRelay' (never from the link).
+let relayBase = (() => { try { return (localStorage.getItem('eraRelay') || 'https://ntfy.sh').replace(/\/+$/, ''); } catch { return 'https://ntfy.sh'; } })();
+
+/* ---------- encoding ---------- */
+const toB64u = (bytes) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const fromB64u = (str) => { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const s = atob(str); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+async function pack(desc) {
+  const cs = new Blob([enc(JSON.stringify({ type: desc.type, sdp: desc.sdp }))]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return 'RA1z.' + toB64u(new Uint8Array(await new Response(cs).arrayBuffer()));
+}
+async function unpack(code) {
+  code = code.trim();
+  if (code.slice(0, 5) !== 'RA1z.') throw new Error('Unrecognised host data.');
+  const ds = new Blob([fromB64u(code.slice(5))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(ds).text());
+}
+function iceDone(conn, ms = 12000) {
+  return new Promise((resolve) => {
+    if (conn.iceGatheringState === 'complete') return resolve();
+    const finish = () => { clearTimeout(t); conn.removeEventListener('icegatheringstatechange', h); resolve(); };
+    const h = () => { if (conn.iceGatheringState === 'complete') finish(); };
+    const t = setTimeout(finish, ms);
+    conn.addEventListener('icegatheringstatechange', h);
+  });
+}
+
+/* The relay (ntfy.sh) caps how big a single message can be. A real SDP offer/answer
+   (full codec list, plus gathered ICE candidates, more of them now that STUN is on)
+   easily runs past that cap and gets silently rejected or truncated - which is what
+   made connecting fail outright. So long payloads are split into small chunks and
+   reassembled on the other side instead of sent as one message. */
+const CHUNK_SIZE = 1200;
+async function relayPost(topicUrl, body, tries) {
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch(topicUrl, { method: 'POST', body });
+    if (r.ok) return;
+    // 429 (rate limited) and 5xx are transient on a shared public relay - back off and retry.
+    if ((r.status === 429 || r.status >= 500) && attempt < (tries || 3)) {
+      await new Promise((res) => setTimeout(res, 400 * attempt));
+      continue;
+    }
+    throw new Error('relay responded ' + r.status);
+  }
+}
+async function publishChunked(topicUrl, kind, vid, text) {
+  const total = Math.max(1, Math.ceil(text.length / CHUNK_SIZE));
+  for (let i = 0; i < total; i++) {
+    const part = text.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    await relayPost(topicUrl, `${kind}:${vid}:${i}:${total}:${part}`);
+  }
+}
+function parseChunk(msg) {
+  const i1 = msg.indexOf(':'); if (i1 < 0) return null;
+  const i2 = msg.indexOf(':', i1 + 1); if (i2 < 0) return null;
+  const i = parseInt(msg.slice(0, i1), 10), total = parseInt(msg.slice(i1 + 1, i2), 10);
+  if (!Number.isFinite(i) || !Number.isFinite(total)) return null;
+  return { i, total, chunk: msg.slice(i2 + 1) };
+}
+function makeChunkCollector() {
+  let total = null, got = new Map();
+  return (i, t, chunk) => {
+    if (total !== t) { total = t; got = new Map(); }
+    got.set(i, chunk);
+    if (got.size < total) return null;
+    let joined = '';
+    for (let k = 0; k < total; k++) joined += got.get(k) || '';
+    return joined;
+  };
+}
+function setState(text, cls) { const s = $('state'); s.textContent = text; s.className = 'pill ' + (cls || ''); }
+
+/* shared relay channel: EventSource for low latency, plus a poll fallback so a missed
+   server-sent event (a flaky Wi-Fi hiccup) doesn't quietly lose a message */
+function subscribeRelay(topicUrl, onMsg, pollMs) {
+  // Seed "since" from the current time, not the literal 'all' - 'all' replays
+  // ntfy.sh's whole cached backlog for the topic, which is never what we want here.
+  let last = Math.floor(Date.now() / 1000) - 2, closed = false, pollTimer = null;
+  const seen = new Set();
+  const mark = (id) => { if (!id) return true; if (seen.has(id)) return false; seen.add(id); if (seen.size > 200) seen.delete(seen.values().next().value); return true; };
+  const handle = (o) => { if (!o) return; if (o.id && !mark(o.id)) return; if (o.id) last = o.id; if (typeof o.message === 'string') onMsg(o.message); };
+  const es = new EventSource(topicUrl + '/sse');
+  es.onmessage = (ev) => { let o; try { o = JSON.parse(ev.data); } catch { return; } handle(o); };
+  es.onerror = () => {};
+  async function poll() {
+    if (closed) return;
+    try {
+      const r = await fetch(`${topicUrl}/json?poll=1&since=${last}`);
+      if (r.ok) { for (const line of (await r.text()).split('\n')) { if (!line) continue; let o; try { o = JSON.parse(line); } catch { continue; } if (o.event === 'message') handle(o); } }
+    } catch {}
+    if (!closed) pollTimer = setTimeout(poll, pollMs || 3000);
+  }
+  pollTimer = setTimeout(poll, pollMs || 3000);
+  const open = new Promise((res) => { const t = setTimeout(res, 1500); es.onopen = () => { clearTimeout(t); res(); }; });
+  return { open, close() { closed = true; clearTimeout(pollTimer); try { es.close(); } catch {} } };
+}
+
+const showErr = (m) => { $('err').textContent = m || ''; };
+const setStatus = (t) => { $('status').textContent = t; };
+
+/* ---------- connecting ---------- */
+function parseRoom(text) {
+  const t = (text || '').trim().replace(/^.*[#?]r=/, '');
+  const c = t.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(c) ? c : null;
+}
+function extractRoomFromInput(value) {
+  const raw=String(value||'').trim();
+  if(!raw) return null;
+  const direct=parseRoom(raw); if(direct) return direct;
+  try {
+    const url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:`https://${raw}`);
+    for(const key of ['code','room','r']) { const found=parseRoom(url.searchParams.get(key)); if(found) return found; }
+    const hash=parseRoom(url.hash); if(hash) return hash;
+    const parts=url.pathname.split('/').filter(Boolean).reverse();
+    for(const part of parts) { const found=parseRoom(part); if(found) return found; }
+  } catch {}
+  return null;
+}
+const randId = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Unknown';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Browser';
+  return `${br} on ${os}`;
+}
+async function proofFor(password, salt, nonce, vid) {
+  const base = await crypto.subtle.importKey('raw', enc(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc(salt), iterations: 150000 }, base, 256);
+  const key = await crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toB64u(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc(`${nonce}:${vid}`))));
+}
+function askPassword() {
+  return new Promise((resolve, reject) => {
+    $('pwRow').hidden = false; $('pw').value = ''; $('pw').focus();
+    const done = () => { $('pwRow').hidden = true; $('pwGo').onclick = $('pwCancel').onclick = null; $('pw').onkeydown = null; };
+    $('pwGo').onclick = () => { if ($('pw').value) { const v = $('pw').value; $('pw').value = ''; done(); resolve(v); } };
+    $('pw').onkeydown = (e) => { if (e.key === 'Enter') $('pwGo').click(); };
+    $('pwCancel').onclick = () => { done(); reject(new Error('Cancelled.')); };
+  });
+}
+// Try direct STUN connectivity first, then use TURN as a fallback when a NAT or
+// firewall blocks the direct route. The shared public TURN relay is best-effort.
+const ICE_SERVERS = [
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  // Public demo TURN relay: fallback when direct peer-to-peer ICE is blocked.
+  // It is shared and best-effort; production deployments should use a private TURN service.
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+];
+function showRemoteStage() {
+  // A connection launched from a group page must leave organization fullscreen mode.
+  // Otherwise the fixed group panel (z-index 20) can cover the remote stage.
+  document.body.classList.remove('org-mode');
+  $('setup').hidden = true; $('orgPanel').hidden = true;
+  $('stage').hidden = false; $('stage').style.display = 'flex';
+  $('fs').hidden = false; $('disc').hidden = false;
+}
+function makePeer() {
+  const previous = pc; pc = null;
+  if (previous) { try { previous.onconnectionstatechange = null; previous.close(); } catch {} }
+  const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle' });
+  pc = peer;
+  peer.ontrack = (e) => {
+    if (pc !== peer) return;
+    const v = $('video'); v.muted = true; v.autoplay = true; v.playsInline = true;
+    v.srcObject = e.streams[0] || new MediaStream([e.track]);
+    showRemoteStage();
+    const play = () => v.play().catch(() => { $('status').textContent = 'Video received. Tap the screen if playback is paused.'; });
+    if (v.readyState >= 2) play(); else v.onloadedmetadata = play;
+  };
+  peer.ondatachannel = (e) => { if (pc !== peer) return; dc = e.channel; dc.onmessage = onHostMessage; };
+  peer.onconnectionstatechange = () => onConnState(peer);
+}
+async function answerFor(offerCode) {
+  const offer = await unpack(offerCode);
+  if (offer.type !== 'offer') throw new Error('Unexpected data from the host.');
+  makePeer();
+  await pc.setRemoteDescription(offer);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await iceDone(pc);
+  return pack(pc.localDescription);
+}
+const REASONS = {
+  busy: 'The host is busy with another request or session. Try again in a moment.',
+  timeout: 'The host did not answer in time.',
+  declined: 'The host declined the connection.',
+  badpassword: 'Wrong password.',
+  locked: 'Too many wrong passwords. Locked for a few minutes.',
+  notsharing: 'The host is not sharing right now.',
+  admindenied: 'This device no longer recognizes your admin access. Ask the owner to approve it again.',
+};
+const mkErr = (msg, code) => { const e = new Error(msg); e.code = code; return e; };
+const DEFAULT_PASSWORD = '12345678';
+
+async function performConnect(adminConnect = null, historyIntent = null) {
+  showErr('');
+  const code = parseRoom($('room').value);
+  if (!code) return showErr('Enter the 10-character code shown in the extension popup.');
+  $('connectRelay').disabled = true;
+  setStatus('Contacting the relay…');
+  const vid = randId(10);
+  const topic = `${relayBase}/lanremote-${code}`;
+  pendingGroupHistoryIntent = historyIntent || adminConnect?.historyIntent || null; groupHistoryCloseRequested = false;
+  let chan = null, timer = null, triedDefault = false, manualPw = null, signalingComplete = false;
+  const collectOffer = makeChunkCollector();
+  try {
+    chan = subscribeRelay(topic, (m) => onMsg(m).catch((e) => reject(e)));
+    let resolve, reject;
+    const result = new Promise((res, rej) => { resolve = res; reject = rej; });
+    await chan.open;
+    setStatus('Waiting for the host…');
+    const arm = (ms) => { clearTimeout(timer); timer = setTimeout(() => reject(mkErr('No response. Is the extension running and the code correct?', 'timeout')), ms || 125000); };
+    arm();
+    async function onMsg(m) {
+      if (typeof m !== 'string') return;
+      if (m.startsWith(`X:${vid}:`)) {
+        const reason = m.slice(3 + vid.length);
+        if (reason === 'badpassword' && manualPw === null) {
+          // the (default or guessed) password didn't work: ask for the real one, then ask again
+          setStatus('Wrong password.');
+          try { manualPw = await askPassword(); } catch (e) { reject(e); return; }
+          setStatus('Checking password…'); arm();
+          await send(`R:${vid}:${deviceLabel()}`);
+          return;
+        }
+        reject(mkErr(REASONS[reason] || 'The host refused the connection.', reason));
+      } else if (m.startsWith(`Q:${vid}`)) {
+        setStatus(adminConnect ? 'Waiting for the device owner to approve your group admin access…' : 'Waiting for the host to accept…');
+      } else if (m.startsWith(`C:${vid}:`)) {
+        const [salt, nonce] = m.slice(3 + vid.length).split(':');
+        let pw;
+        if (manualPw !== null) pw = manualPw;
+        else if (!triedDefault) { pw = DEFAULT_PASSWORD; triedDefault = true; setStatus('Trying the default password…'); }
+        else {
+          setStatus('Password required.'); clearTimeout(timer);
+          try { pw = await askPassword(); } catch (e) { reject(e); return; }
+          setStatus('Checking password…'); arm();
+        }
+        const proof = await proofFor(pw, salt, nonce, vid);
+        await send(`P:${vid}:${proof}`);
+      } else if (m.startsWith(`O:${vid}:`)) {
+        const part = parseChunk(m.slice(3 + vid.length));
+        if (!part) return;
+        const full = collectOffer(part.i, part.total, part.chunk);
+        if (full != null) resolve(full);
+      }
+    }
+    const send = (body) => relayPost(topic, body);
+    if(adminConnect){sb.rpc('create_group_admin_connect_request',{p_group_id:adminConnect.groupId,p_device_id:adminConnect.deviceId,p_viewer_id:vid}).then(({error})=>{if(error)reject(error);else setStatus('Request sent securely to the device extension. Waiting for its one-time approval if needed…');}).catch(reject);}else send(`R:${vid}:${deviceLabel()}`).catch((e)=>reject(e));
+
+    const offerCode = await result;
+    clearTimeout(timer);
+    setStatus('Preparing secure video connection…');
+    const answerCode = await answerFor(offerCode);
+    await publishChunked(topic, 'A', vid, answerCode);
+    signalingComplete = true;
+    setState('connecting…', '');
+    showRemoteStage(); $('status').textContent='Connecting to the host… video will appear as soon as the first frame arrives.';
+    clearTimeout(connectionWatchdog);
+    connectionWatchdog = setTimeout(() => { if (pc && pc.connectionState !== 'connected') backToSetup('The host received the request, but the video connection did not finish. Check that both devices are online and try again.'); }, 45000);
+  } catch (e) {
+    pendingGroupHistoryIntent=null;
+    $('pwRow').hidden = true;
+    showErr(e.message || String(e)); setStatus('');
+  } finally {
+    clearTimeout(timer); if (chan) chan.close();
+    // Keep Connect locked after sending the answer. Re-clicking here used to create a
+    // second peer and close the first connection while it was still negotiating.
+    if (!signalingComplete) $('connectRelay').disabled = false;
+  }
+}
+
+function onConnState(peer = pc) {
+  if (!peer || peer !== pc) return;
+  const s = peer.connectionState;
+  if (s === 'connected') {
+    clearTimeout(connectionWatchdog); clearTimeout(historyDisconnectTimer);
+    $('connectRelay').disabled = false;
+    setState('connected', 'ok');
+    if(pendingGroupHistoryIntent && !groupHistoryId) { const intent=pendingGroupHistoryIntent; pendingGroupHistoryIntent=null; sb.rpc('log_group_connection_start',{p_group_id:intent.groupId,p_device_id:intent.deviceId,p_mode:intent.mode||'member'}).then(({data,error})=>{ if(!error && data){groupHistoryId=data;if(groupHistoryCloseRequested) closeGroupHistory();} }); }
+    showRemoteStage(); startStats(); updateControlUI();
+  } else if (s === 'connecting') { clearTimeout(historyDisconnectTimer); setState('connecting…', ''); }
+  else if (s === 'disconnected') {
+    setState('reconnecting…', '');
+    clearTimeout(historyDisconnectTimer);
+    historyDisconnectTimer = setTimeout(() => { if (pc === peer && peer.connectionState === 'disconnected') backToSetup('The remote connection was lost.'); }, 12000);
+  } else if (s === 'failed' || s === 'closed') {
+    clearTimeout(connectionWatchdog); clearTimeout(historyDisconnectTimer);
+    backToSetup(s === 'failed' ? 'Connection failed. The network may be blocking the direct and relay paths.' : 'Session ended.');
+  }
+}
+function closeGroupHistory(){ groupHistoryCloseRequested=true; if(groupHistoryId){const id=groupHistoryId;groupHistoryId=null;try{sb.rpc('finish_group_connection',{p_history_id:id});}catch{}} }
+window.addEventListener('pagehide', () => { if(groupHistoryId) closeGroupHistory(); });
+function backToSetup(msg) {
+  clearTimeout(connectionWatchdog); clearTimeout(historyDisconnectTimer);
+  closeGroupHistory(); pendingGroupHistoryIntent=null;
+  exitFs(); resetZoom(); $('zoomBtn').setAttribute('aria-pressed', 'false'); clearInterval(statsTimer); $('stats').textContent = '';
+  try { pc && pc.close(); } catch {} pc = null; dc = null;
+  document.body.classList.remove('org-mode');
+  $('stage').hidden = true; $('stage').style.display = ''; $('fs').hidden = true; $('disc').hidden = true;
+  $('setup').hidden = false; $('orgPanel').hidden = true;
+  setState('not connected', 'bad'); setStatus(''); showErr(msg || '');
+  $('connectRelay').disabled = false;
+}
+function startStats() {
+  clearInterval(statsTimer);
+  statsTimer = setInterval(async () => {
+    if (!pc) return;
+    (await pc.getStats()).forEach((r) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') $('stats').textContent = `${r.frameWidth || '?'}×${r.frameHeight || '?'} · ${Math.round(r.framesPerSecond || 0)} fps`;
+    });
+  }, 1000);
+}
+
+/* ---------- host -> viewer ---------- */
+let lastTabsKey = '';
+function renderTabSwitch(tabs) {
+  const sel = $('tabSwitch');
+  if (!tabs || !tabs.length) { sel.hidden = true; return; }
+  const key = tabs.map((t) => `${t.id}:${t.active}:${t.title}`).join('|');
+  sel.hidden = false;
+  if (key === lastTabsKey) return; // avoid rebuilding (and losing focus) when nothing changed
+  lastTabsKey = key;
+  const prev = sel.value;
+  sel.innerHTML = '';
+  for (const t of tabs) {
+    const o = document.createElement('option');
+    o.value = String(t.id); o.textContent = t.title.slice(0, 40);
+    if (t.active) o.selected = true;
+    sel.appendChild(o);
+  }
+  if (document.activeElement !== sel && prev) { /* leave the host's own "active" selection as the source of truth */ }
+}
+function onHostMessage(ev) {
+  let m; try { m = JSON.parse(ev.data); } catch { return; }
+  if (m.t === 'notice') { toast(String(m.msg || '').slice(0, 80)); return; }
+  if (m.t !== 'info') return;
+  hostCtl = !!m.ctl; hostW = m.w || hostW;
+  if (document.activeElement !== $('url')) $('url').value = m.url || '';
+  document.title = (m.title ? m.title + ' – ' : '') + 'Easy Remote Access';
+  renderTabSwitch(m.tabs);
+  updateControlUI();
+}
+const controlActive = () => $('ctlBtn').getAttribute('aria-pressed') === 'true' && hostCtl && dc && dc.readyState === 'open';
+function updateControlUI() {
+  $('surface').classList.toggle('control', controlActive());
+  if (!pc || pc.connectionState !== 'connected') return;
+  const mine = $('ctlBtn').getAttribute('aria-pressed') === 'true';
+  setState(!hostCtl ? 'connected · host: view-only' : mine ? 'connected · control on' : 'connected · view only', 'ok');
+}
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1400); }
+$('ctlBtn').onclick = () => { const on = $('ctlBtn').getAttribute('aria-pressed') !== 'true'; $('ctlBtn').setAttribute('aria-pressed', on); updateControlUI(); toast(on ? 'Control on' : 'View only'); };
+$('tabSwitch').onchange = () => {
+  const id = Number($('tabSwitch').value);
+  if (!controlActive()) { toast('Turn Control on to switch tabs'); lastTabsKey = ''; return; }
+  dc.send(JSON.stringify({ t: 'switchTab', tabId: id }));
+  toast('Switching tab…');
+};
+
+/* ---------- input -> host ---------- */
+// Everything goes out in the order it happened. A throttled mouse-move that is still waiting
+// for the next animation frame is flushed BEFORE any click/key/wheel, so a stale move can
+// never arrive after the press it preceded.
+const send = (m) => {
+  if (!controlActive()) return;
+  if (m.t !== 'mm' && pendingMove) { const pm = pendingMove; pendingMove = null; dc.send(JSON.stringify(pm)); }
+  dc.send(JSON.stringify(m));
+};
+const modOf = (e) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+const sticky = { alt: false, ctrl: false, shift: false };
+const stickyMask = () => (sticky.alt ? 1 : 0) | (sticky.ctrl ? 2 : 0) | (sticky.shift ? 8 : 0);
+function clearSticky() { sticky.alt = sticky.ctrl = sticky.shift = false; document.querySelectorAll('#keybar [data-mod]').forEach((b) => b.setAttribute('aria-pressed', 'false')); }
+
+const surface = $('surface'), video = $('video');
+// Zoom: the <video> is scaled/panned with a CSS transform (origin top-left); vrect() folds
+// that in, so every click/drag/scroll is mapped through the zoomed picture correctly.
+const zoom = { z: 1, x: 0, y: 0 };
+const zoomOn = () => $('zoomBtn').getAttribute('aria-pressed') === 'true';
+function clampPan() {
+  const r = surface.getBoundingClientRect();
+  zoom.x = Math.min(0, Math.max(r.width * (1 - zoom.z), zoom.x));
+  zoom.y = Math.min(0, Math.max(r.height * (1 - zoom.z), zoom.y));
+}
+function applyZoom() {
+  clampPan();
+  video.style.transform = zoom.z === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})`;
+  hideDot();
+}
+function resetZoom() { zoom.z = 1; zoom.x = zoom.y = 0; applyZoom(); }
+function vrect() {
+  const r = surface.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const s = Math.min(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
+  const bx = (r.width - w) / 2, by = (r.height - h) / 2;
+  return { x: r.left + zoom.x + bx * zoom.z, y: r.top + zoom.y + by * zoom.z, w: w * zoom.z, h: h * zoom.z };
+}
+function norm(e, clamp) {
+  const v = vrect(); if (!v) return null;
+  const x = (e.clientX - v.x) / v.w, y = (e.clientY - v.y) / v.h;
+  if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return null;
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), scale: hostW / v.w };
+}
+function flashDot(x, y, big) {
+  const r = surface.getBoundingClientRect(), d = $('dot');
+  d.style.left = (x - r.left) + 'px'; d.style.top = (y - r.top) + 'px';
+  d.classList.toggle('big', !!big); d.style.opacity = 1;
+  clearTimeout(flashDot.t); if (!big) flashDot.t = setTimeout(() => d.style.opacity = 0, 350);
+}
+function hideDot() { $('dot').style.opacity = 0; $('dot').classList.remove('big'); }
+
+let pendingMove = null, moveRaf = 0;
+function queueMove(p, mod) { pendingMove = { t: 'mm', x: p.x, y: p.y, mod }; if (!moveRaf) moveRaf = requestAnimationFrame(() => { moveRaf = 0; if (pendingMove) { send(pendingMove); pendingMove = null; } }); }
+const sc = { dx: 0, dy: 0, x: 0, y: 0, mod: 0, raf: 0 };
+function queueScroll(pos, dx, dy, mod) {
+  sc.x = pos.x; sc.y = pos.y; sc.dx += dx; sc.dy += dy; sc.mod = mod || 0;
+  if (!sc.raf) sc.raf = requestAnimationFrame(() => { sc.raf = 0; if (sc.dx || sc.dy) { send({ t: 'wh', x: sc.x, y: sc.y, dx: sc.dx, dy: sc.dy, mod: sc.mod }); sc.dx = sc.dy = 0; } });
+}
+const click = (p, b, d, mod) => { send({ t: 'mm', x: p.x, y: p.y, mod }); send({ t: 'md', x: p.x, y: p.y, b, d, mod }); send({ t: 'mu', x: p.x, y: p.y, b, d, mod }); };
+
+/* mouse + pen */
+let mouseDown = false, downCount = 1;
+// PointerEvent.detail is always 0, so the click count (double/triple click) is tracked here.
+const lastDown = { t: 0, x: 0, y: 0, n: 0 };
+function clickCount(e) {
+  const now = performance.now();
+  lastDown.n = (now - lastDown.t < 400 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 6) ? Math.min(3, lastDown.n + 1) : 1;
+  lastDown.t = now; lastDown.x = e.clientX; lastDown.y = e.clientY;
+  return lastDown.n;
+}
+function mouseLike(e) { return e.pointerType !== 'touch'; }
+surface.addEventListener('pointerdown', (e) => {
+  if (!controlActive()) return;
+  surface.focus({ preventScroll: true });
+  if (e.pointerType === 'touch') return touchDown(e);
+  const p = norm(e, false); if (!p) return;
+  e.preventDefault(); try { surface.setPointerCapture(e.pointerId); } catch {} mouseDown = true;
+  const mod = modOf(e) | stickyMask(); clearSticky();
+  send({ t: 'mm', x: p.x, y: p.y, mod });
+  lastP = { x: p.x, y: p.y };
+  downCount = clickCount(e);
+  send({ t: 'md', x: p.x, y: p.y, b: e.button, d: downCount, mod });
+});
+surface.addEventListener('pointermove', (e) => {
+  if (!controlActive()) return;
+  if (e.pointerType === 'touch') return touchMove(e);
+  const p = norm(e, e.buttons !== 0); if (p) { lastP = { x: p.x, y: p.y }; queueMove(p, modOf(e)); }
+});
+function pointerEnd(e) {
+  if (e.pointerType === 'touch') return touchUp(e);
+  if (!controlActive() || !mouseDown) return;
+  mouseDown = false;
+  const p = norm(e, true); if (!p) return;
+  send({ t: 'mu', x: p.x, y: p.y, b: e.button, d: downCount, mod: modOf(e) });
+}
+// If the window loses focus / the pointer is lost mid-press, release on the host too,
+// otherwise the host would keep the button held down.
+let lastP = { x: 0, y: 0 };
+function releaseHeld() {
+  if (mouseDown) { mouseDown = false; send({ t: 'mu', x: lastP.x, y: lastP.y, b: 0, d: downCount, mod: 0 }); }
+}
+window.addEventListener('blur', releaseHeld);
+surface.addEventListener('lostpointercapture', (e) => { if (e.pointerType !== 'touch') releaseHeld(); });
+surface.addEventListener('pointerup', pointerEnd);
+surface.addEventListener('pointercancel', pointerEnd);
+surface.addEventListener('contextmenu', (e) => { if (controlActive()) e.preventDefault(); });
+surface.addEventListener('wheel', (e) => {
+  if (!controlActive()) return;
+  const p = norm(e, false); if (!p) return;
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1;
+  send({ t: 'wh', x: p.x, y: p.y, dx: e.deltaX * k, dy: e.deltaY * k, mod: modOf(e) });
+}, { passive: false });
+
+/* touch: tap=click, drag=scroll, hold+drag=mouse drag, 2-finger tap=right click, double-tap=double click */
+const tp = new Map();
+let G = null, lastTap = { t: 0, x: 0, y: 0 };
+const HOLD_MS = 420, MOVE_PX = matchMedia('(pointer: coarse)').matches ? 16 : 10; // finger jitter must not turn a tap into a scroll
+function centerOf() { let x = 0, y = 0; tp.forEach((v) => { x += v.x; y += v.y; }); return { clientX: x / tp.size, clientY: y / tp.size }; }
+function startDrag() {
+  if (!G || G.mode === 'drag') return;
+  G.mode = 'drag';
+  send({ t: 'mm', x: G.pos.x, y: G.pos.y, mod: 0 });
+  send({ t: 'md', x: G.pos.x, y: G.pos.y, b: 0, d: 1, mod: 0 });
+  try { navigator.vibrate && navigator.vibrate(18); } catch {}
+  flashDot(G.lx, G.ly, true); toast('Dragging');
+}
+function endDrag() {
+  if (!G || G.mode !== 'drag') return;
+  send({ t: 'mu', x: G.pos.x, y: G.pos.y, b: 0, d: 1, mod: 0 });
+  hideDot();
+}
+function touchDown(e) {
+  try { surface.setPointerCapture(e.pointerId); } catch {}
+  tp.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (tp.size === 1) {
+    const pos = norm(e, true); if (!pos) return;
+    G = { mode: 'pending', sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, start: performance.now(), pos, moved: false };
+    if ($('dragMode').getAttribute('aria-pressed') === 'true') startDrag();
+    else G.timer = setTimeout(() => { if (G && G.mode === 'pending' && !G.moved) startDrag(); }, HOLD_MS);
+  } else if (tp.size === 2 && zoomOn()) {
+    if (G) { clearTimeout(G.timer); endDrag(); }
+    const c = centerOf(), r = surface.getBoundingClientRect(), pts = [...tp.values()];
+    G = { mode: 'pinch', d0: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, z0: zoom.z,
+          fx: (c.clientX - r.left - zoom.x) / zoom.z, fy: (c.clientY - r.top - zoom.y) / zoom.z, moved: true };
+  } else if (tp.size === 2) {
+    if (G) { clearTimeout(G.timer); endDrag(); }
+    const c = centerOf();
+    G = { mode: 'two', start: performance.now(), moved: false, lx: c.clientX, ly: c.clientY, pos: norm(c, true) };
+  } else if (G) { clearTimeout(G.timer); G.mode = 'none'; }
+}
+function touchMove(e) {
+  if (!tp.has(e.pointerId) || !G) return;
+  tp.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const scale = G.pos ? G.pos.scale : hostW / (vrect() || { w: 1 }).w;
+  if (G.mode === 'pinch') {
+    if (tp.size < 2) return;
+    const c = centerOf(), r = surface.getBoundingClientRect(), pts = [...tp.values()];
+    zoom.z = Math.min(6, Math.max(1, G.z0 * Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) / G.d0));
+    zoom.x = c.clientX - r.left - G.fx * zoom.z; zoom.y = c.clientY - r.top - G.fy * zoom.z;
+    applyZoom();
+    return;
+  }
+  if (G.mode === 'two') {
+    const c = centerOf();
+    if (!G.moved && Math.hypot(c.clientX - G.lx, c.clientY - G.ly) > MOVE_PX) G.moved = true;
+    if (G.moved) { const p = norm(c, true); queueScroll(p, (G.lx - c.clientX) * scale, (G.ly - c.clientY) * scale, 0); }
+    if (G.moved) { G.lx = c.clientX; G.ly = c.clientY; }
+    return;
+  }
+  if (tp.size !== 1 || G.mode === 'none') return;
+  if (G.mode === 'pending' && Math.hypot(e.clientX - G.sx, e.clientY - G.sy) > MOVE_PX) { G.moved = true; clearTimeout(G.timer); G.mode = zoomOn() ? 'pan' : 'scroll'; }
+  if (G.mode === 'pan') {
+    zoom.x += e.clientX - G.lx; zoom.y += e.clientY - G.ly; applyZoom();
+  } else if (G.mode === 'scroll') {
+    queueScroll(G.pos, (G.lx - e.clientX) * scale, (G.ly - e.clientY) * scale, 0);
+  } else if (G.mode === 'drag') {
+    const p = norm(e, true); if (p) { G.pos = p; queueMove(p, 0); flashDot(e.clientX, e.clientY, true); }
+  }
+  G.lx = e.clientX; G.ly = e.clientY;
+}
+function touchUp(e) {
+  const had = tp.delete(e.pointerId);
+  if (!had || !G) { if (!tp.size) G = null; return; }
+  const cancelled = e.type === 'pointercancel';
+  clearTimeout(G.timer);
+  if (G.mode === 'drag') { if (tp.size === 0) { endDrag(); } }
+  else if (G.mode === 'pending' && !cancelled && tp.size === 0) {
+    const now = performance.now();
+    const dbl = now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
+    const mod = stickyMask(); clearSticky();
+    click(G.pos, 0, dbl ? 2 : 1, mod);
+    flashDot(e.clientX, e.clientY, false);
+    lastTap = { t: dbl ? 0 : now, x: e.clientX, y: e.clientY };
+  } else if (G.mode === 'two' && !cancelled && !G.moved && performance.now() - G.start < 700) {
+    if (G.pos) click(G.pos, 2, 1, 0);
+    toast('Right-click');
+    G.mode = 'none';
+  }
+  if (tp.size === 0) G = null;
+}
+
+/* keyboard */
+const KEYDEFS = [
+  ['Esc', 'Escape', 27], ['Tab', 'Tab', 9, '\t'], ['←', 'ArrowLeft', 37], ['↑', 'ArrowUp', 38], ['↓', 'ArrowDown', 40], ['→', 'ArrowRight', 39],
+  ['Enter', 'Enter', 13, '\r'], ['⌫', 'Backspace', 8], ['Del', 'Delete', 46], ['Home', 'Home', 36], ['End', 'End', 35], ['PgUp', 'PageUp', 33], ['PgDn', 'PageDown', 34],
+];
+const VK = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46,
+  ';': 186, '=': 187, ',': 188, '-': 189, '.': 190, '/': 191, '`': 192, '[': 219, '\\': 220, ']': 221, "'": 222 };
+function vkOf(e) {
+  if (VK[e.key] != null) return VK[e.key];
+  if (/^F([1-9]|1[0-2])$/.test(e.key)) return 111 + parseInt(e.key.slice(1), 10);
+  if (e.key.length === 1) { const c = e.key.toUpperCase().charCodeAt(0); if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90)) return c; }
+  return e.keyCode || 0;
+}
+function keyMsg(e, down, extraMod) {
+  let text = e.key.length === 1 ? e.key : '';
+  if (e.key === 'Enter') text = '\r'; else if (e.key === 'Tab') text = '\t';
+  return { t: down ? 'kd' : 'ku', key: e.key, code: e.code, vk: vkOf(e), text, mod: modOf(e) | extraMod };
+}
+const isMod = (k) => k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta';
+document.addEventListener('keydown', (e) => {
+  if (!controlActive() || e.target === $('url') || $('stage').hidden) return;
+  if (e.key === 'Unidentified' || e.isComposing || e.keyCode === 229 || isMod(e.key)) return; // mobile IME -> input event
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === 'v') return;                       // paste event handles it
+  if (e.target === $('kbd') && e.key.length === 1 && !ctrl) return;      // input event handles it
+  e.preventDefault();
+  const extra = stickyMask(); clearSticky();
+  send(keyMsg(e, true, extra));
+});
+document.addEventListener('keyup', (e) => {
+  if (!controlActive() || e.target === $('url') || $('stage').hidden) return;
+  if (e.key === 'Unidentified' || e.keyCode === 229 || isMod(e.key)) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === 'v') return;
+  if (e.target === $('kbd') && e.key.length === 1 && !ctrl) return;
+  e.preventDefault();
+  send(keyMsg(e, false, 0));
+});
+document.addEventListener('paste', (e) => {
+  if (!controlActive() || e.target === $('url')) return;
+  const s = e.clipboardData && e.clipboardData.getData('text');
+  if (s) { e.preventDefault(); send({ t: 'txt', s }); }
+});
+// phone keyboard: a sentinel character lets us see Backspace even when nothing else was typed
+const SENT = '​';
+function resetKbd() { $('kbd').value = SENT; }
+$('kbd').addEventListener('input', () => {
+  const v = $('kbd').value; resetKbd();
+  if (!v.length) { send({ t: 'kd', key: 'Backspace', code: 'Backspace', vk: 8, text: '', mod: 0 }); send({ t: 'ku', key: 'Backspace', code: 'Backspace', vk: 8, text: '', mod: 0 }); return; }
+  const text = v.replace(SENT, '');
+  if (!text) return;
+  const m = stickyMask();
+  if (m && text.length === 1) {
+    const vk = vkOf({ key: text, keyCode: 0 });
+    send({ t: 'kd', key: text, code: '', vk, text, mod: m }); send({ t: 'ku', key: text, code: '', vk, text, mod: m }); clearSticky();
+  } else send({ t: 'txt', s: text });
+});
+$('kbd').addEventListener('focus', resetKbd);
+
+/* key bar */
+(function buildKeybar() {
+  const bar = $('keybar');
+  [['Ctrl', 'ctrl'], ['Alt', 'alt'], ['Shift', 'shift']].forEach(([label, name]) => {
+    const b = document.createElement('button'); b.textContent = label; b.dataset.mod = name; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); sticky[name] = !sticky[name]; b.setAttribute('aria-pressed', sticky[name]); });
+    bar.appendChild(b);
+  });
+  KEYDEFS.forEach(([label, key, vk, text]) => {
+    const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-label', key);
+    let rep = null, rep2 = null;
+    const msg = (down, mod) => ({ t: down ? 'kd' : 'ku', key, code: key, vk, text: text || '', mod });
+    const stop = () => { clearTimeout(rep); clearInterval(rep2); if (b.dataset.down) { delete b.dataset.down; send(msg(false, 0)); } };
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); if (!controlActive()) return;
+      b.setPointerCapture(e.pointerId); b.dataset.down = '1';
+      const mod = stickyMask(); clearSticky();
+      send(msg(true, mod));
+      if (/^Arrow|Backspace|Delete|Page/.test(key)) rep = setTimeout(() => { rep2 = setInterval(() => send(msg(true, mod)), 60); }, 380);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => b.addEventListener(ev, stop));
+    bar.appendChild(b);
+  });
+})();
+$('keys').onclick = () => {
+  const show = $('keybar').hidden; $('keybar').hidden = !show; $('keys').setAttribute('aria-pressed', show);
+  if (show) $('kbd').focus({ preventScroll: true }); else { $('kbd').blur(); clearSticky(); }
+};
+$('zoomBtn').onclick = () => { const on = !zoomOn(); $('zoomBtn').setAttribute('aria-pressed', on); if (!on) resetZoom(); toast(on ? 'Zoom: pinch to zoom, drag to pan' : 'Zoom off'); };
+$('dragMode').onclick = () => { const on = $('dragMode').getAttribute('aria-pressed') !== 'true'; $('dragMode').setAttribute('aria-pressed', on); toast(on ? 'Drag mode: one finger drags' : 'Drag mode off'); };
+
+/* toolbar */
+$('back').onclick = () => send({ t: 'back' });
+$('fwd').onclick = () => send({ t: 'fwd' });
+$('reload').onclick = () => send({ t: 'reload' });
+$('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { send({ t: 'nav', url: $('url').value.trim() }); $('url').blur(); } });
+$('disc').onclick = () => backToSetup('Disconnected.');
+
+/* fullscreen: real Fullscreen API where available, CSS fallback otherwise (iPhone) */
+const inFs = () => document.body.classList.contains('fs');
+async function enterFs() {
+  document.body.classList.add('fs'); $('fsMenu').hidden = false;
+  const el = document.documentElement;
+  try { if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } catch {}
+  try { if (video.videoWidth > video.videoHeight && screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch {}
+  try { navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(); } catch {}
+  toast('Tap ☰ for controls');
+}
+function exitFs() {
+  if (!inFs()) return;
+  document.body.classList.remove('fs', 'showui'); $('fsMenu').hidden = true;
+  try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {}
+  try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch {}
+  try { navigator.keyboard && navigator.keyboard.unlock && navigator.keyboard.unlock(); } catch {}
+}
+const toggleFs = () => (inFs() ? exitFs() : enterFs());
+$('fs').onclick = toggleFs; $('fs2').onclick = toggleFs;
+$('fsMenu').onclick = () => document.body.classList.toggle('showui');
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && inFs()) exitFs(); });
+document.addEventListener('webkitfullscreenchange', () => { if (!document.webkitFullscreenElement && inFs()) exitFs(); });
+
+function showView(view) {
+  for (const id of ['setup', 'orgPanel', 'stage']) $(id).hidden = id !== view;
+  if (view !== 'stage') $('stage').style.display = '';
+  $('orgToggle').hidden = view === 'stage' || view === 'orgPanel';
+  // The organization overlay is only valid while actually viewing the group page.
+  document.body.classList.toggle('org-mode', view === 'orgPanel' && !!window.__requestedOrgSlug);
+  document.body.classList.toggle('org-panel-active', view === 'orgPanel');
+}
+
+/* ---------- Supabase Groups ----------
+   Group membership is by /group-slug or a device-owner-approved request.
+   All privilege checks are repeated in SQL RPC functions. */
+const SUPABASE_URL = 'https://vamsegwlozudrqljuznu.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qY58piLRj6JWRGRuTXT3qg_Z1FQg3aP';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, groupJoinTimeout = null, groupJoinPoll = null, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null;
+function applyTheme(){ const theme=localStorage.getItem('eraTheme')||'light'; const accent=localStorage.getItem('eraAccent')||'#0000ff'; document.body.classList.toggle('dark',theme==='dark'); document.body.style.setProperty('--text',accent); document.body.style.setProperty('--line',accent); document.body.style.setProperty('--dim',theme==='dark'?'#aab4d6':accent); for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).value=theme; for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).value=accent; }
+applyTheme();
+for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).onchange=()=>{localStorage.setItem('eraTheme',$(id).value);applyTheme();};
+for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).oninput=()=>{localStorage.setItem('eraAccent',$(id).value);applyTheme();};
+function setSettingsMenu(menuId,buttonId,open){
+  const menu=$(menuId),button=$(buttonId);
+  menu.hidden=!open;button.setAttribute('aria-expanded',String(open));
+}
+$('globalSettingsBtn').onclick=(e)=>{e.stopPropagation();const m=$('globalSettingsMenu');setSettingsMenu('globalSettingsMenu','globalSettingsBtn',m.hidden);};
+if($('pageSettingsBtn')) $('pageSettingsBtn').onclick=(e)=>{e.stopPropagation();const m=$('pageSettingsMenu');setSettingsMenu('pageSettingsMenu','pageSettingsBtn',m.hidden);};
+// Close settings only after a genuine outside click. Using pointerdown here caused
+// touch/mouse ordering races and could collapse a menu before its control received input.
+for(const id of ['globalSettingsMenu','pageSettingsMenu']) if($(id)) {
+  $(id).addEventListener('click',e=>e.stopPropagation());
+  $(id).addEventListener('pointerdown',e=>e.stopPropagation());
+}
+document.addEventListener('click',e=>{
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  for(const [menuId,buttonId] of [['globalSettingsMenu','globalSettingsBtn'],['pageSettingsMenu','pageSettingsBtn']]){
+    const menu=$(menuId),button=$(buttonId);
+    if(menu&&!menu.hidden&&!menu.contains(e.target)&&!button?.contains(e.target)&&!path.includes(menu)&&!path.includes(button))setSettingsMenu(menuId,buttonId,false);
+  }
+});
+if($('accountSignOut')) $('accountSignOut').onclick=async()=>{await sb.auth.signOut();orgUser=null;selectedOrg=null;history.replaceState({},'','/');window.__requestedOrgSlug='';await refreshOrgSession();};
+function orgEmail(username){const u=username.trim().toLowerCase();if(!/^[a-z0-9_][a-z0-9_.-]{2,31}$/.test(u))throw new Error('Use 3–32 letters, numbers, dots, dashes or underscores for your username.');return `${u}@era-login.invalid`;}
+function orgError(id,e){const el=$(id);if(el)el.textContent=e?.message||String(e);}
+function makeOrgSlug(name){return String(name||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);}
+$('orgToggle').onclick=async()=>{window.__requestedOrgSlug='';selectedOrg=null;selectedRole=null;pendingConsentOrg=null;$('groupConsentCard').hidden=true;history.pushState({},'','/');showView('orgPanel');try{await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
+if($('orgHomeBtn')) $('orgHomeBtn').onclick=()=>{window.__requestedOrgSlug='';history.pushState({},'','/');selectedOrg=null;pendingConsentOrg=null;$('groupConsentCard').hidden=true;document.body.classList.remove('org-mode');showView('orgPanel');refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
+$('orgBack').onclick=()=>showView('setup');
+$('orgSignUp').onclick=async()=>{orgError('orgAuthError','');try{const username=$('orgUsername').value.trim().toLowerCase(),password=$('orgPassword').value;if(password.length<8)throw new Error('Use a password with at least 8 characters.');const email=orgEmail(username);const {data,error}=await sb.auth.signUp({email,password,options:{data:{username}}});if(error){if(/already registered|already exists/i.test(error.message||''))throw new Error('That username already has an account. Try Sign in. If this was an earlier unconfirmed attempt, open Supabase → Authentication → Users and confirm that user or delete the unconfirmed user, then try again.');throw error;}if(!data.session)throw new Error('Supabase created the account but did not sign you in. This app uses username-only accounts with a private .invalid email, so email confirmation cannot work. In Supabase open Authentication → Sign In / Providers → Email and turn OFF Confirm email. If this attempt already created the username, confirm or delete that unconfirmed user under Authentication → Users before retrying.');$('orgPassword').value='';await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
+$('orgSignIn').onclick=async()=>{orgError('orgAuthError','');try{const email=orgEmail($('orgUsername').value);const {error}=await sb.auth.signInWithPassword({email,password:$('orgPassword').value});if(error)throw error;$('orgPassword').value='';await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
+$('orgGoogleSignIn').onclick=async()=>{
+  orgError('orgAuthError','');
+  const button=$('orgGoogleSignIn');button.disabled=true;button.textContent='Connecting to Google…';
+  try{
+    const {error}=await sb.auth.signInWithOAuth({
+      provider:'google',
+      // Keep the requested route, but never carry stale OAuth tokens or errors into a new redirect.
+      options:{redirectTo:`${location.origin}${location.pathname}`}
+    });
+    if(error)throw error;
+  }catch(e){
+    orgError('orgAuthError',e);
+    button.disabled=false;
+    button.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.04 13.22l7.98 6.19C11.91 13.72 17.42 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.96 46.98 31.94 46.98 24.55z"/><path fill="#FBBC05" d="M10.02 28.59A14.4 14.4 0 0 1 9.25 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.58 10.78l7.44-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.45-4.88 2.3-8.18 2.3-6.58 0-12.09-4.22-14.07-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google';
+  }
+};
+$('orgCreate').onclick=async()=>{orgError('orgCreateError','');try{const name=$('orgName').value.trim(),slug=makeOrgSlug(name);if(!name||!slug)throw new Error('Enter a valid group name.');const {data,error}=await sb.rpc('create_group',{p_group_name:name,p_group_slug:slug});if(error)throw error;$('orgName').value='';await loadOrganizations();const {data:org,error:loadErr}=await sb.from('organizations').select('*').eq('id',data).single();if(loadErr)throw loadErr;await openOrganization(org,'admin');}catch(e){orgError('orgCreateError',e);}};
+$('groupAddOpen').onclick=()=>{$('groupAddPanel').hidden=!$('groupAddPanel').hidden;$('groupMemberCode').focus();};
+$('groupJoinLink').onclick=async()=>{try{if(!selectedOrg)throw new Error('Open a group first.');const {data,error}=await sb.rpc('create_group_join_link',{p_group_id:selectedOrg.id});if(error)throw error;const link=location.origin+'/'+encodeURIComponent(selectedOrg.slug)+'/join_code='+encodeURIComponent(data);await navigator.clipboard.writeText(link);$('groupJoinLink').textContent='Link copied';setTimeout(()=>$('groupJoinLink').textContent='Copy join link',2200);}catch(e){alert('Could not create join link: '+e.message);}};
+$('groupRefresh').onclick=()=>{if(selectedOrg)openOrganization(selectedOrg,selectedRole).catch(e=>orgError('groupRouteError',e));};
+if($('orgHomeBtn')) $('orgHomeBtn').title='Back to your groups';
+function setGroupsButton(){ if(orgUser){localStorage.setItem('eraEverSignedIn','1');$('orgToggle').textContent='Groups';}else $('orgToggle').textContent=localStorage.getItem('eraEverSignedIn')==='1'?'Groups':'Create a group'; }
+async function refreshOrgSession(){
+  if($('groupRouteError'))$('groupRouteError').textContent='';
+  const {data,error}=await sb.auth.getSession();if(error)throw error;orgUser=data.session?.user||null;setGroupsButton();if(orgUser&&detectedDeviceCode)await autoRegisterDetectedDevice();
+  $('orgAuthCard').hidden=!!orgUser;$('orgWorkspace').hidden=!orgUser;$('groupConsentCard').hidden=true;$('groupJoinPendingCard').hidden=true;
+  $('orgUsername').disabled=!!orgUser;$('orgPassword').hidden=!!orgUser;$('orgSignUp').hidden=!!orgUser;$('orgSignIn').hidden=!!orgUser;$('orgGoogleSignIn').hidden=!!orgUser;
+  $('orgAuthTitle').textContent=window.__requestedOrgSlug?'Join this group':'Create a group or sign in';
+  $('orgAuthIntro').textContent=window.__requestedOrgSlug?`Sign in or create an account to continue. Before joining “${window.__requestedOrgSlug}”, you'll review and approve the group's device-access permissions.`:'Create an account or sign in to create and manage groups. To join, open the exact group address shared by a group member.';
+  $('orgUserStatus').textContent=orgUser?`Signed in as ${orgUser.user_metadata?.username||orgUser.email}`:'Not signed in';
+  if($('accountSettings')) $('accountSettings').innerHTML=orgUser?'<label>Change username <input id="accountNewUsername" maxlength="32" placeholder="New username"></label><button id="accountSaveUsername">Save username</button><label>Change password <input id="accountNewPassword" type="password" minlength="8" placeholder="New password"></label><button id="accountSavePassword">Change password</button><button id="accountDelete" class="danger">Delete account</button><p id="accountError" class="err"></p>':'Sign in to manage your account.';
+  if($('accountSignOut')) $('accountSignOut').hidden=!orgUser;
+  if(orgUser){
+    $('accountSaveUsername').onclick=async()=>{try{const username=$('accountNewUsername').value.trim().toLowerCase();if(!/^[a-z0-9_][a-z0-9_.-]{2,31}$/.test(username))throw new Error('Use 3–32 valid username characters.');const {error}=await sb.rpc('update_my_username',{p_username:username});if(error)throw error;await sb.auth.updateUser({data:{username}});$('accountError').textContent='Username updated.';await refreshOrgSession();}catch(e){$('accountError').textContent=e.message;}};
+    $('accountSavePassword').onclick=async()=>{try{const password=$('accountNewPassword').value;if(password.length<8)throw new Error('Use at least 8 characters.');const {error}=await sb.auth.updateUser({password});if(error)throw error;$('accountNewPassword').value='';$('accountError').textContent='Password changed.';}catch(e){$('accountError').textContent=e.message;}};
+    $('accountDelete').onclick=async()=>{if(!confirm('Permanently delete your account and all group memberships and registered devices? This cannot be undone.'))return;try{const {error}=await sb.rpc('delete_my_account');if(error)throw error;await sb.auth.signOut();location.href='/';}catch(e){$('accountError').textContent=e.message;}};
+    await loadOrganizations();
+    if(window.__requestedOrgSlug){
+      const requestedSlug=String(window.__requestedOrgSlug||'').toLowerCase().trim();const {data:org,error:orgErr}=await sb.from('organizations').select('id,name,slug,created_at').eq('slug',requestedSlug).maybeSingle();if(orgErr)throw new Error('Could not load this group: '+orgErr.message); 
+      if(!org){$('groupRouteError').textContent='This group link was not found. Check the address with the person who shared it.';$('groupHome').hidden=false;$('groupDashboard').hidden=true;return;}
+      const {data:membership,error:memErr}=await sb.from('organization_members').select('role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;
+      if(!membership){showGroupConsent(org);return;}
+      await openOrganization(org,membership.role);
+    } else { $('groupDashboard').hidden=true;$('groupHome').hidden=false; }
+    updateDetectedDeviceCard();
+  } else {
+    $('groupDashboard').hidden=true;$('groupHome').hidden=true;
+  }
+}
+function showGroupConsent(org){
+  pendingConsentOrg=org;selectedOrg=org;selectedRole='member';
+  $('groupConsentIntro').textContent=window.__joinInviteCode?'This admin-generated invite link lets you join without waiting for a separate group-admin review. Review and accept the group access notice below to continue.':'Before joining, review what group access means:';
+  $('groupConsentName').textContent=org.name;$('groupConsentCheck').checked=false;$('groupConsentJoin').disabled=true;$('groupConsentError').textContent='';
+  $('groupConsentCard').hidden=false;$('groupHome').hidden=true;$('groupDashboard').hidden=true;$('orgWorkspace').hidden=false;
+  $('deviceRegisterCard').hidden=true;$('orgHeaderName').textContent=org.name;
+  history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);window.__requestedOrgSlug=org.slug;document.body.classList.add('org-mode');
+}
+$('groupConsentCheck').onchange=()=>{$('groupConsentJoin').disabled=!$('groupConsentCheck').checked;};
+$('groupConsentJoin').onclick=async()=>{
+  if(!pendingConsentOrg||!$('groupConsentCheck').checked)return;
+  $('groupConsentJoin').disabled=true;$('groupConsentError').textContent='';
+  try{
+    const org=pendingConsentOrg;
+    if(window.__joinInviteCode){
+      const {error}=await sb.rpc('join_group_by_invite_code',{p_slug:org.slug,p_join_code:window.__joinInviteCode,p_approve_admin_access:true});
+      if(error)throw error;
+      window.__joinInviteCode='';
+      const {data:membership,error:membershipError}=await sb.from('organization_members').select('role').eq('organization_id',org.id).eq('user_id',orgUser.id).single();
+      if(membershipError)throw membershipError;
+      await openOrganization(org,membership.role);
+    } else {
+      const {error}=await sb.rpc('join_group_by_slug',{p_slug:org.slug,p_approve_admin_access:true});
+      if(error)throw error;
+      showGroupJoinPending(org);
+      $('groupJoinPendingText').textContent='Your request has been sent. A group admin must approve it before you become a member.';
+      $('groupJoinPendingError').textContent='';
+    }
+  }catch(e){$('groupConsentError').textContent=e.message;$('groupConsentJoin').disabled=false;}
+};
+function showGroupJoinPending(org){
+  pendingConsentOrg=org;selectedOrg=org;selectedRole=null;
+  $('groupConsentCard').hidden=true;$('groupJoinPendingCard').hidden=false;
+  $('groupHome').hidden=true;$('groupDashboard').hidden=true;$('deviceRegisterCard').hidden=true;
+  $('orgHeaderName').textContent=org.name;
+  history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);
+  window.__requestedOrgSlug=org.slug;document.body.classList.add('org-mode');
+}
+$('groupJoinCheckStatus').onclick=async()=>{
+  $('groupJoinPendingError').textContent='';
+  try{await refreshOrgSession();}catch(e){$('groupJoinPendingError').textContent=e.message;}
+};
+$('groupJoinCancel').onclick=()=>{
+  pendingConsentOrg=null;selectedOrg=null;selectedRole=null;window.__requestedOrgSlug='';
+  history.pushState({},'','/');document.body.classList.remove('org-mode');
+  $('groupJoinPendingCard').hidden=true;$('groupHome').hidden=false;$('groupDashboard').hidden=true;
+  refreshOrgSession().catch(e=>orgError('orgAuthError',e));
+};
+$('groupConsentCancel').onclick=()=>{pendingConsentOrg=null;selectedOrg=null;selectedRole=null;window.__requestedOrgSlug='';history.pushState({},'','/');document.body.classList.remove('org-mode');$('groupConsentCard').hidden=true;$('groupHome').hidden=false;$('groupDashboard').hidden=true;refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
+async function loadOrganizations(){
+  const {data:memberships,error}=await sb.from('organization_members').select('organization_id,role').eq('user_id',orgUser.id);if(error)throw error;
+  const ids=(memberships||[]).map(m=>m.organization_id).filter(Boolean);
+  let groups=[];if(ids.length){const {data,error:groupErr}=await sb.from('organizations').select('id,name,slug,created_at').in('id',ids);if(groupErr)throw groupErr;groups=data||[];}
+  const byId=new Map(groups.map(g=>[g.id,g]));
+  const box=$('orgList');box.innerHTML='';$('orgEmpty').hidden=!!memberships?.length;
+  for(const m of memberships||[]){const o=byId.get(m.organization_id);if(!o)continue;const card=document.createElement('button');card.type='button';card.className='card';const title=document.createElement('b');title.textContent=o.name;const sub=document.createElement('div');sub.className='dim';sub.textContent=`${location.origin}/${o.slug} · ${m.role}`;card.append(title,sub);card.onclick=()=>{window.__requestedOrgSlug=o.slug;history.pushState({},'',`/${encodeURIComponent(o.slug)}`);openOrganization(o,m.role).catch(e=>alert(e.message));};box.append(card);}
+}
+async function openOrganization(org,role){
+  if(role==='member'){const {data:consented,error:consentError}=await sb.rpc('get_my_group_consent',{p_group_id:org.id});if(consentError)throw consentError;if(!consented){showGroupConsent(org);return;}}
+  if(detectedDeviceCode&&detectedDeviceSecret&&orgUser){const {error:regError}=await sb.rpc('register_my_device',{p_device_name:deviceLabel(),p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(regError)throw regError;const {error:attachError}=await sb.rpc('attach_my_device_to_group',{p_group_id:org.id,p_connection_code:detectedDeviceCode});if(attachError)throw attachError;detectedDeviceRegisteredFor=orgUser.id+':'+detectedDeviceCode;updateDetectedDeviceCard();}
+  pendingConsentOrg=null;$('groupConsentCard').hidden=true;
+  selectedOrg=org;selectedRole=role;$('groupAddPanel').hidden=true;$('groupHome').hidden=true;$('groupDashboard').hidden=false;$('orgHeaderName').textContent=org.name;$('orgDetailsTitle').textContent=org.name;$('orgDetailsRole').textContent=`${location.origin}/${org.slug} · ${role}`;$('groupAddOpen').hidden=role!=='admin';$('groupJoinLink').hidden=role!=='admin';$('groupHistoryCard').hidden=role!=='admin';
+  history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);document.body.classList.add('org-mode');
+  const {data:memberRows,error:merr}=await sb.from('organization_members').select('user_id,role').eq('organization_id',org.id);if(merr)throw merr;
+  const memberIds=(memberRows||[]).map(m=>m.user_id).filter(Boolean);
+  let profileRows=[];if(memberIds.length){const {data,error:profileErr}=await sb.from('profiles').select('id,username').in('id',memberIds);if(profileErr)throw profileErr;profileRows=data||[];}
+  const profileById=new Map(profileRows.map(p=>[p.id,p]));
+  // Do not list the signed-in user in their own group roster.
+  const members=(memberRows||[]).filter(m=>m.user_id!==orgUser.id).map(m=>({...m,username:profileById.get(m.user_id)?.username||`user-${m.user_id.slice(0,8)}`}));
+  const {data:deviceRows,error:derr}=await sb.from('devices').select('id,owner_id,device_name,connection_code,is_online,last_seen_at').eq('organization_id',org.id);if(derr)throw derr;
+  // A prior registration/upgrade may have left duplicate rows for the same endpoint.
+  const uniqueDevices=new Map();for(const d of (deviceRows||[])){const k=(d.owner_id||'')+'|'+String(d.device_name||'').trim().toLowerCase();const old=uniqueDevices.get(k);if(!old||Date.parse(d.last_seen_at||0)>Date.parse(old.last_seen_at||0))uniqueDevices.set(k,d);}
+  const devices=[...uniqueDevices.values()];
+  $('groupMemberCount').textContent=`${members.length} members`;$('orgMembers').innerHTML='';
+  for(const m of members){
+    const username=m.username;const owned=(devices||[]).filter(x=>x.owner_id===m.user_id);const card=document.createElement('article');card.className='org-member-card';
+    const head=document.createElement('div');head.className='member-card-head';const title=document.createElement('strong');title.textContent=username;const roleTag=document.createElement('span');roleTag.className='member-role';roleTag.textContent=m.role;head.append(title,roleTag);
+    if(role==='admin'){
+      const menu=document.createElement('details');menu.className='member-menu';const summary=document.createElement('summary');summary.textContent='⋯';summary.setAttribute('aria-label',`Options for ${username}`);const panel=document.createElement('div');panel.className='member-menu-panel';
+      const rename=document.createElement('input');rename.value=username;rename.maxLength=32;rename.placeholder='New username';const renameBtn=document.createElement('button');renameBtn.textContent='Rename';renameBtn.onclick=async()=>{try{const {error}=await sb.rpc('admin_set_member_username',{p_org_id:org.id,p_user_id:m.user_id,p_username:rename.value});if(error)throw error;await openOrganization(org,role);}catch(e){alert(e.message);}};panel.append(rename,renameBtn);
+      if(m.user_id!==orgUser.id){const roleSelect=document.createElement('select');roleSelect.innerHTML='<option value="member">Member</option><option value="admin">Admin</option>';roleSelect.value=m.role;const roleBtn=document.createElement('button');roleBtn.textContent='Change role';roleBtn.onclick=async()=>{try{const {error}=await sb.rpc('set_organization_member_role',{p_org_id:org.id,p_user_id:m.user_id,p_role:roleSelect.value});if(error)throw error;await openOrganization(org,role);}catch(e){alert(e.message);}};const remove=document.createElement('button');remove.textContent='Remove from group';remove.className='danger';remove.onclick=async()=>{if(!confirm(`Remove ${username} from this group?`))return;try{const {error}=await sb.rpc('remove_organization_member',{p_org_id:org.id,p_user_id:m.user_id});if(error)throw error;await openOrganization(org,role);}catch(e){alert(e.message);}};panel.append(roleSelect,roleBtn,remove);}
+      menu.append(summary,panel);head.append(menu);
+    }
+    card.append(head);
+    if(!owned.length){const no=document.createElement('div');no.className='dim';no.textContent='No registered device yet. The member can register this browser from the extension or Groups page.';card.append(no);}
+    for(const device of owned){const dev=document.createElement('div');dev.className='member-device';const label=document.createElement('b');label.textContent=device.device_name;const state=document.createElement('span');state.className='dim';state.textContent=(device.is_online && device.last_seen_at && Date.now()-Date.parse(device.last_seen_at)<45000)?'Online':'Offline';dev.append(label,state);
+      if(m.user_id!==orgUser.id && !(role==='admin'&&m.role==='admin')){const connect=document.createElement('button');connect.className='primary';connect.textContent='Connect';connect.onclick=async()=>{try{let adminConnect=null;if(role==='admin'){adminConnect={groupId:org.id,deviceId:device.id,adminName:usernameForAdmin()};} $('room').value=device.connection_code.slice(0,5)+'-'+device.connection_code.slice(5);showView('setup');await performConnect(adminConnect,{groupId:org.id,deviceId:device.id,mode:role==='admin'?'admin':'member'});}catch(e){alert(e.message);}};dev.append(connect);}
+      const link=document.createElement('a');link.className='member-link';link.href=`/${device.connection_code}`;link.textContent=`${location.origin}/${device.connection_code}`;link.target='_blank';link.rel='noopener';dev.append(link);card.append(dev);
+    }
+    $('orgMembers').append(card);
+  }
+  if(role==='admin')await loadGroupHistory(org,members,devices);
+  updateDetectedDeviceCard();
+}
+function usernameForAdmin(){return orgUser?.user_metadata?.username||orgUser?.email?.split('@')[0]||'Group admin';}
+async function loadGroupJoinRequests(org){
+  const card=$('groupJoinRequestsCard');card.hidden=selectedRole!=='admin';
+  if(selectedRole!=='admin')return;
+  const {data:requests,error}=await sb.from('era_group_slug_join_requests').select('id,requested_by,created_at').eq('group_id',org.id).eq('status','pending').order('created_at',{ascending:true});
+  if(error){$('groupJoinRequestsList').textContent='Join requests are unavailable: '+error.message;return;}
+  const ids=(requests||[]).map(r=>r.requested_by).filter(Boolean);
+  let profiles=[];
+  if(ids.length){const {data,error:pe}=await sb.from('profiles').select('id,username').in('id',ids);if(pe)throw pe;profiles=data||[];}
+  const names=new Map(profiles.map(p=>[p.id,p.username||'New member']));
+  const box=$('groupJoinRequestsList');box.innerHTML='';
+  $('groupJoinRequestsCount').textContent=`${requests?.length||0} pending`;
+  $('groupJoinRequestsEmpty').hidden=!!requests?.length;
+  for(const req of requests||[]){
+    const row=document.createElement('div');row.className='history-row';
+    const info=document.createElement('span');info.textContent=`${names.get(req.requested_by)||'User'} · Requested ${new Date(req.created_at).toLocaleString()}`;
+    const actions=document.createElement('div');actions.className='row';actions.style.marginTop='8px';
+    const approve=document.createElement('button');approve.className='primary';approve.textContent='Approve';
+    const decline=document.createElement('button');decline.textContent='Decline';
+    approve.onclick=async()=>{approve.disabled=decline.disabled=true;try{const {error}=await sb.rpc('review_group_slug_join_request',{p_request_id:req.id,p_approve:true});if(error)throw error;await openOrganization(org,'admin');}catch(e){alert(e.message);approve.disabled=decline.disabled=false;}};
+    decline.onclick=async()=>{approve.disabled=decline.disabled=true;try{const {error}=await sb.rpc('review_group_slug_join_request',{p_request_id:req.id,p_approve:false});if(error)throw error;await loadGroupJoinRequests(org);}catch(e){alert(e.message);approve.disabled=decline.disabled=false;}};
+    actions.append(approve,decline);row.append(info,actions);box.append(row);
+  }
+}
+async function loadGroupHistory(org,members,devices){
+  const {data,error}=await sb.from('era_group_connection_history').select('id,actor_id,target_user_id,device_id,started_at,ended_at,connection_mode').eq('group_id',org.id).order('started_at',{ascending:false}).limit(100);if(error){$('groupHistoryList').textContent='Connection history is unavailable: '+error.message;return;}
+  const box=$('groupHistoryList');box.innerHTML='';$('groupHistoryEmpty').hidden=!!data?.length;
+  for(const h of data||[]){const actor=members.find(x=>x.user_id===h.actor_id)?.username||'Admin';const target=members.find(x=>x.user_id===h.target_user_id)?.username||'Member';const device=devices.find(x=>x.id===h.device_id)?.device_name||'Device';const row=document.createElement('div');row.className='history-row';row.textContent=`${actor} connected to ${target} · ${device} · ${new Date(h.started_at).toLocaleString()} · ${h.ended_at?'Ended '+new Date(h.ended_at).toLocaleTimeString():'Connection still active'}`;box.append(row);}
+}
+async function autoRegisterDetectedDevice(){
+  if(!orgUser||!detectedDeviceCode||!detectedDeviceSecret)return;
+  const key=orgUser.id+':'+detectedDeviceCode;if(detectedDeviceRegisteredFor===key)return false;
+  detectedDeviceRegisteredFor=key;
+  try{const {error}=await sb.rpc('register_my_device',{p_device_name:deviceLabel(),p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(error)throw error;updateDetectedDeviceCard();return true;}
+  catch(e){detectedDeviceRegisteredFor=null;updateDetectedDeviceCard();console.warn('Device auto-registration:',e.message);return false;}
+}
+function updateDetectedDeviceCard(){if(detectedDeviceCode&&orgUser&&$('groupConsentCard').hidden){$('deviceRegisterCard').hidden=false;$('deviceRegisterInfo').textContent=`This browser's connection ID is ${detectedDeviceCode.slice(0,5)}-${detectedDeviceCode.slice(5)}. The extension registers it automatically for admin requests.`;$('deviceRegisterButton').hidden=!!detectedDeviceRegisteredFor;$('deviceRegisterStatus').textContent=detectedDeviceRegisteredFor?'This device is registered to your account.':'';}else $('deviceRegisterCard').hidden=true;}
+$('deviceRegisterButton').onclick=async()=>{try{if(!orgUser)throw new Error('Sign in first.');if(!detectedDeviceCode||!detectedDeviceSecret)throw new Error('The extension device details were not detected. Reload this page with the extension enabled.');const name=deviceLabel();const {error}=await sb.rpc('register_my_device',{p_device_name:name,p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(error)throw error;if(selectedOrg){const {error:attachError}=await sb.rpc('attach_my_device_to_group',{p_group_id:selectedOrg.id,p_connection_code:detectedDeviceCode});if(attachError)throw attachError;await openOrganization(selectedOrg,selectedRole);} $('deviceRegisterStatus').textContent='Device registered. A group admin can now request to add you; the extension will ask before approving.';}catch(e){$('deviceRegisterStatus').textContent=e.message;}};
+window.addEventListener('message',ev=>{if(ev.source!==window||ev.origin!==location.origin)return;const m=ev.data;if(m?.source!=='ERA_EXTENSION_BRIDGE'||m.type!=='DEVICE_INFO')return;const code=parseRoom(m.code||'');if(code&&typeof m.deviceSecret==='string'&&m.deviceSecret.length>=40){const changed=code!==detectedDeviceCode||m.deviceSecret!==detectedDeviceSecret;detectedDeviceCode=code;detectedDeviceSecret=m.deviceSecret;updateDetectedDeviceCard();if(orgUser&&changed)autoRegisterDetectedDevice();}});
+$('groupMemberRequest').onclick=async()=>{
+  orgError('groupMemberRequestStatus','');try{
+    if(!selectedOrg||selectedRole!=='admin')throw new Error('Only group admins can add members.');const requestedOrg=selectedOrg;const raw=$('groupMemberCode').value.trim();const code=extractRoomFromInput(raw);if(!code)throw new Error('Enter a valid 10-character connection code or share link.');
+    const {data:req,error}=await sb.rpc('request_group_member_by_code',{p_group_id:requestedOrg.id,p_connection_code:code});if(error)throw error;
+    $('groupMemberCode').value='';$('groupMemberRequestStatus').textContent='Request sent. The person using that connection link must approve it in their Easy Remote Access extension.';
+    clearInterval(groupJoinPoll);clearTimeout(groupJoinTimeout);const started=Date.now();let finished=false;
+    groupJoinPoll=setInterval(async()=>{if(finished)return;try{const {data:statusRow,error:statusError}=await sb.from('era_group_join_requests').select('status').eq('id',req.request_id).maybeSingle();if(statusError)throw statusError;const status=statusRow?.status;if(status==='approved'){finished=true;clearInterval(groupJoinPoll);clearTimeout(groupJoinTimeout);$('groupMemberRequestStatus').textContent='Approved. If the person already has an account, they are now listed. If not, they must sign in on the group page first; use Refresh after they finish.';await openOrganization(requestedOrg,'admin');}else if(status==='declined'||status==='expired'){finished=true;clearInterval(groupJoinPoll);clearTimeout(groupJoinTimeout);$('groupMemberRequestStatus').textContent=status==='declined'?'The device owner declined the request.':'The request expired before the owner responded.';}}catch(e){$('groupMemberRequestStatus').textContent='Could not check request status: '+e.message;}}
+    ,2500);
+    groupJoinTimeout=setTimeout(()=>{if(!finished){finished=true;clearInterval(groupJoinPoll);$('groupMemberRequestStatus').textContent='No response yet. Ask the owner to open the extension and review the group request.';}},125000);
+  }catch(e){orgError('groupMemberRequestStatus',e);}
+};
+// Never run Supabase auth calls inside onAuthStateChange: doing so can race the
+// auth lock during sign-in/token refresh and surface the misleading 'Auth session missing!' error.
+sb.auth.onAuthStateChange((event,session)=>{
+  // Keep the in-memory identity current, but never rebuild the page from inside
+  // Supabase's auth callback. Sign-in/out flows refresh explicitly after their RPCs.
+  orgUser=session?.user||null;
+  setGroupsButton();
+});
+/* Initial session refresh runs once after route detection. */
+/* start */
+$('connectRelay').onclick = () => performConnect();
+$('room').addEventListener('keydown', (e) => { if (e.key === 'Enter') performConnect(); });
+$('room').addEventListener('input', () => { const c = parseRoom($('room').value); if (c) $('room').value = c.slice(0, 5) + '-' + c.slice(5); });
+(function fromLink(){
+  const parts=location.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}});
+  const params=new URLSearchParams(location.search);const hashCode=parseRoom(location.hash);const queryCode=parseRoom(params.get('code')||params.get('room')||params.get('r')||'');
+  const joinPart=parts.length===2&&parts[1].startsWith('join_code=')?parts[1].slice('join_code='.length):'';
+  const joinSlug=joinPart?parts[0]:'';
+  if(joinPart){window.__requestedOrgSlug=joinSlug;window.__joinInviteCode=joinPart;showView('orgPanel');return;}
+  const pathCode=parts.length===1?parseRoom(parts[0]):null;const directCode=pathCode||queryCode||hashCode;
+  if(directCode){$('room').value=directCode.slice(0,5)+'-'+directCode.slice(5);showView('setup');setTimeout(()=>performConnect(),80);return;}
+  const first=parts[0]||'';const slug=first&&!/^(index|index\.html|api)$/i.test(first)?first:'';
+  if(slug){window.__requestedOrgSlug=slug;showView('orgPanel');}
+})();
+// Supabase's browser client consumes the OAuth callback during getSession().
+// Wait for that initialization, clean callback credentials from the address bar,
+// then render the current route exactly once.
+(async()=>{
+  try {
+    const {data,error}=await sb.auth.getSession();
+    if(error) throw error;
+    const hasAuthParams=location.search.includes('error=') || location.hash.includes('access_token=') || location.hash.includes('error=');
+    if(data.session && hasAuthParams) history.replaceState({},document.title,location.pathname);
+    if(!data.session && (location.search.includes('error=') || location.hash.includes('error='))){
+      const q=new URLSearchParams(location.search);
+      const h=new URLSearchParams(location.hash.replace(/^#/,'').split('#')[0]);
+      const message=q.get('error_description')||h.get('error_description')||q.get('error')||h.get('error')||'Google sign-in was not completed.';
+      orgError('orgAuthError',message.replace(/\+/g,' '));
+      history.replaceState({},document.title,location.pathname);
+    }
+    await refreshOrgSession();
+  } catch(e) { orgError('orgAuthError',e); }
+})();
+</script>
+
+<footer id="legalFooter" style="padding:10px 14px;border-top:1px solid var(--line);text-align:center;font-size:11px;flex-shrink:0;background:var(--bg);color:var(--dim)"><a href="/privacy" style="color:var(--text);margin:0 10px">Privacy Policy</a><a href="/terms" style="color:var(--text);margin:0 10px">Terms of Service</a></footer>
+</body>
+</html>
