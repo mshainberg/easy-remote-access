@@ -1050,6 +1050,22 @@ for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).oninput=()=
 function setSettingsMenu(menuId,buttonId,open){
   const menu=$(menuId),button=$(buttonId);
   menu.hidden=!open;button.setAttribute('aria-expanded',String(open));
+  if(open){
+    // Use viewport coordinates so settings panels cannot be clipped on narrow screens.
+    const panelWidth=Math.max(0,Math.min(360,window.innerWidth-24));
+    menu.style.position='fixed';
+    menu.style.right='auto';
+    menu.style.width=panelWidth+'px';
+    menu.style.maxWidth='calc(100vw - 24px)';
+    menu.style.maxHeight=Math.max(120,window.innerHeight-24)+'px';
+    const anchor=button.getBoundingClientRect();
+    const panel=menu.getBoundingClientRect();
+    const left=Math.max(12,Math.min(anchor.right-panel.width,window.innerWidth-panel.width-12));
+    let top=anchor.bottom+6;
+    if(top+panel.height>window.innerHeight-12)top=Math.max(12,anchor.top-panel.height-6);
+    menu.style.left=left+'px';
+    menu.style.top=top+'px';
+  }
 }
 $('globalSettingsBtn').onclick=(e)=>{e.stopPropagation();const m=$('globalSettingsMenu');setSettingsMenu('globalSettingsMenu','globalSettingsBtn',m.hidden);};
 if($('pageSettingsBtn')) $('pageSettingsBtn').onclick=(e)=>{e.stopPropagation();const m=$('pageSettingsMenu');setSettingsMenu('pageSettingsMenu','pageSettingsBtn',m.hidden);};
@@ -1082,7 +1098,7 @@ $('orgGoogleSignIn').onclick=async()=>{
     const {error}=await sb.auth.signInWithOAuth({
       provider:'google',
       // Keep the requested route, but never carry stale OAuth tokens or errors into a new redirect.
-      options:{redirectTo:`${location.origin}${location.pathname}`}
+      options:{redirectTo:window.__requestedOrgSlug?`${location.origin}${location.pathname}`:`${location.origin}${location.pathname}?view=groups`}
     });
     if(error)throw error;
   }catch(e){
@@ -1284,6 +1300,7 @@ $('room').addEventListener('input', () => { const c = parseRoom($('room').value)
 (function fromLink(){
   const parts=location.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}});
   const params=new URLSearchParams(location.search);const hashCode=parseRoom(location.hash);const queryCode=parseRoom(params.get('code')||params.get('room')||params.get('r')||'');
+  const groupsReturnView=params.get('view')==='groups';
   const joinPart=parts.length===2&&parts[1].startsWith('join_code=')?parts[1].slice('join_code='.length):'';
   const joinSlug=joinPart?parts[0]:'';
   if(joinPart){window.__requestedOrgSlug=joinSlug;window.__joinInviteCode=joinPart;showView('orgPanel');return;}
@@ -1291,6 +1308,7 @@ $('room').addEventListener('input', () => { const c = parseRoom($('room').value)
   if(directCode){$('room').value=directCode.slice(0,5)+'-'+directCode.slice(5);showView('setup');setTimeout(()=>performConnect(),80);return;}
   const first=parts[0]||'';const slug=first&&!/^(index|index\.html|api)$/i.test(first)?first:'';
   if(slug){window.__requestedOrgSlug=slug;showView('orgPanel');}
+  else if(groupsReturnView){showView('orgPanel');}
 })();
 // Supabase's browser client consumes the OAuth callback during getSession().
 // Wait for that initialization, clean callback credentials from the address bar,
