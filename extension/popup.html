@@ -44,7 +44,19 @@
 
     <details id="settings">
       <summary>Connection settings</summary>
-      <p style="margin:8px 0;color:var(--dim)">Every new connection requires your approval. Group admins can only use ongoing access after you explicitly approve a group request.</p>
+      <p style="margin:8px 0;color:var(--dim)">Choose how regular visitors connect. Approval is the default. Group access keeps its separate approval process.</p>
+      <label for="connectionMode" style="display:block;font-weight:600;margin:8px 0 4px">Connection method</label>
+      <select id="connectionMode" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text)">
+        <option value="approval">Require approval (recommended)</option><option value="password">Require connection password</option>
+      </select>
+      <div id="passwordSettings" hidden style="margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px">
+        <label for="connectionPassword" style="display:block;font-weight:600;margin-bottom:5px">Set connection password</label>
+        <input id="connectionPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" maxlength="128" style="box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text)">
+        <button id="saveConnectionPassword" style="width:100%;margin-top:7px">Save password</button>
+        <small id="passwordStatus" style="margin-top:5px">A custom password is required before enabling password connections.</small>
+      </div>
+      <button id="startPasswordSharing" class="primary" hidden style="width:100%;margin:8px 0">Start password-protected sharing</button>
+      <small id="connectionModeNote" style="margin:4px 0 10px">New visitors must be approved before connecting.</small>
       <label class="opt"><input type="checkbox" id="notifyConnections" checked>
         <span>Desktop alerts for connection requests<small>Show a Chrome notification when someone asks to connect.</small></span></label>
       <label class="opt"><input type="checkbox" id="notifyGroups" checked>
