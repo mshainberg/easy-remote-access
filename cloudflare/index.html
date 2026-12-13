@@ -207,6 +207,11 @@
 </header>
 
 <section id="setup">
+  <div id="extensionInstallNotice" class="card" hidden style="border-width:2px">
+    <h2>Browser extension</h2>
+    <p id="extensionInstallMessage">Install the Easy Remote Access browser extension on the device you want to access.</p>
+    <a id="extensionInstallAction" href="#" target="_blank" rel="noopener" hidden style="display:inline-block;margin-top:6px;font-weight:600">Install extension</a>
+  </div>
   <div class="card">
     <h2>Connect</h2>
     <p>Scan the QR code from the extension, or enter the code shown in its popup.</p>
@@ -227,7 +232,8 @@
   </div>
   <div class="card">
     <h2>Notes</h2>
-    <p>Works from anywhere, not just the same Wi-Fi: video and control try to go directly between the two devices (helped by STUN to get through most home routers), while the short connection handshake passes through a public relay (ntfy.sh) under a secret random name. If a direct route is blocked, the connection can fall back to a shared TURN relay; very restrictive networks or an unavailable public relay can still prevent a connection. <b>Connect</b> waits for the host to approve, unless the host is already sharing in "skip approval" mode, in which case it tries the default password (12345678) automatically and only asks you to type one if that doesn't work. Either way the host can stop or switch to view-only at any time.
+    <p>Easy Remote Access lets you securely view and control a browser on another device. Install the browser extension on the device you want to access; open its popup to copy the private connection link or code, then connect here from the device you are using. The extension owner can require approval or a connection password, and can stop sharing at any time.</p>
+    <p id="notesInstallRow"><b>Browser extension:</b> <span id="notesInstallStatus" class="dim">Checking installation link…</span> <a id="notesInstallLink" href="#" target="_blank" rel="noopener" hidden>Install extension</a></p>
     <p><b>Touch:</b> tap = click · drag = scroll · hold then drag = drag/select · two-finger tap = right-click · double-tap = double-click. Use <b>Keys</b> for arrows, Esc, Tab, Ctrl and more.</p>
   </div>
 </section>
@@ -341,6 +347,56 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const enc = (s) => new TextEncoder().encode(s);
+
+/* Extension availability and the public install URL (first cell of the published sheet). */
+const ERA_INSTALL_SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRb2-BQcez6fFf1fER8vBwzPi90qswieA7g0R8m4FfuuvjMOkbFF23LvgaV56Lx9JQ70LZWJeNkb42t/pub?output=csv';
+let eraExtensionDetected = false, eraInstallUrl = '';
+function firstCsvCell(csv) {
+  const s=String(csv||'').replace(/^\\uFEFF/,'').trim();
+  if(!s)return '';
+  let value='', quoted=false;
+  for(let i=0;i<s.length;i++){
+    const ch=s[i];
+    if(ch==='"'&&quoted&&s[i+1]==='"'){value+='"';i++;}
+    else if(ch==='"')quoted=!quoted;
+    else if(ch===','&&!quoted)break;
+    else if((ch==='\\n'||ch==='\\r')&&!quoted)break;
+    else value+=ch;
+  }
+  return value.trim().replace(/^"|"$/g,'').trim();
+}
+function validInstallUrl(value) {
+  try { const u=new URL(String(value||'').trim()); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
+}
+function setInstallLink(url, detected=false) {
+  eraExtensionDetected=detected;
+  eraInstallUrl=validInstallUrl(url);
+  const notice=$('extensionInstallNotice'), msg=$('extensionInstallMessage'), action=$('extensionInstallAction');
+  const notesStatus=$('notesInstallStatus'), notesLink=$('notesInstallLink');
+  if(detected){notice.hidden=true;notesStatus.textContent=eraInstallUrl?'Extension detected.':'Extension detected; installation link is not configured yet.';}
+  else {
+    notice.hidden=false;
+    msg.textContent=eraInstallUrl?'The Easy Remote Access extension is not detected in this browser. Install it on the device you want to access.':'The Easy Remote Access extension is not detected. Its installation link will appear here once it is published in the linked sheet.';
+    action.hidden=!eraInstallUrl; if(eraInstallUrl)action.href=eraInstallUrl;
+    notesStatus.textContent=eraInstallUrl?'Install the extension to host a browser session.':'The extension is not published yet.';
+  }
+  notesLink.hidden=!eraInstallUrl; if(eraInstallUrl)notesLink.href=eraInstallUrl;
+}
+async function loadPublishedInstallUrl() {
+  try {
+    const response=await fetch(ERA_INSTALL_SHEET,{cache:'no-store'});
+    if(!response.ok)throw new Error('Install sheet unavailable');
+    const url=validInstallUrl(firstCsvCell(await response.text()));
+    if(url){setInstallLink(url,eraExtensionDetected);return;}
+  } catch {}
+  if(!eraExtensionDetected)setInstallLink('',false);
+}
+window.addEventListener('message',event=>{
+  if(event.source!==window||event.origin!==location.origin||event.data?.source!=='ERA_EXTENSION_BRIDGE'||event.data?.type!=='INSTALL_INFO')return;
+  setInstallLink(event.data.installUrl||'',true);
+});
+setInstallLink('',false);
+loadPublishedInstallUrl();
 let pc = null, dc = null, hostCtl = true, hostW = 1280, statsTimer = null;
 let pendingGroupHistoryIntent = null, groupHistoryId = null, groupHistoryCloseRequested = false, connectionWatchdog = null, historyDisconnectTimer = null;
 // Relay address: ntfy.sh by default. Can be overridden for self-hosting via localStorage 'eraRelay' (never from the link).
