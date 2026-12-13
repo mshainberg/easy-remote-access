@@ -217,7 +217,7 @@
     <div id="pwRow" hidden>
       <p style="margin-top:12px">This host asks for its password:</p>
       <div class="row">
-        <input type="password" id="pw" placeholder="Password" autocomplete="current-password" style="flex:1;min-width:180px" aria-label="Password">
+        <input type="password" id="pw" placeholder="Connection password" autocomplete="current-password" style="flex:1;min-width:180px" aria-label="Connection password">
         <button id="pwGo" class="primary">Unlock</button>
         <button id="pwCancel">Cancel</button>
       </div>
@@ -534,7 +534,7 @@ const REASONS = {
   declined: 'The host declined the connection.',
   badpassword: 'Wrong password.',
   locked: 'Too many wrong passwords. Locked for a few minutes.',
-  notsharing: 'The host is not sharing right now.',
+  notsharing: 'The host is not sharing right now. Ask the owner to start password-protected sharing in the extension.',
   admindenied: 'This device no longer recognizes your admin access. Ask the owner to approve it again.',
 };
 const mkErr = (msg, code) => { const e = new Error(msg); e.code = code; return e; };
