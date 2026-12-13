@@ -1205,7 +1205,9 @@ async function openOrganization(org,role){
   const profileById=new Map(profileRows.map(p=>[p.id,p]));
   // Do not list the signed-in user in their own group roster.
   const members=(memberRows||[]).filter(m=>m.user_id!==orgUser.id).map(m=>({...m,username:profileById.get(m.user_id)?.username||`user-${m.user_id.slice(0,8)}`}));
-  const {data:deviceRows,error:derr}=await sb.from('devices').select('id,owner_id,device_name,connection_code,is_online,last_seen_at').eq('organization_id',org.id);if(derr)throw derr;
+  const {data:deviceLinks,error:linkErr}=await sb.from('organization_devices').select('device_id').eq('organization_id',org.id);if(linkErr)throw linkErr;
+  const deviceIds=(deviceLinks||[]).map(x=>x.device_id).filter(Boolean);
+  let deviceRows=[];if(deviceIds.length){const {data,error:derr}=await sb.from('devices').select('id,owner_id,device_name,connection_code,is_online,last_seen_at').in('id',deviceIds);if(derr)throw derr;deviceRows=data||[];}
   // A prior registration/upgrade may have left duplicate rows for the same endpoint.
   const uniqueDevices=new Map();for(const d of (deviceRows||[])){const k=(d.owner_id||'')+'|'+String(d.device_name||'').trim().toLowerCase();const old=uniqueDevices.get(k);if(!old||Date.parse(d.last_seen_at||0)>Date.parse(old.last_seen_at||0))uniqueDevices.set(k,d);}
   const devices=[...uniqueDevices.values()];
