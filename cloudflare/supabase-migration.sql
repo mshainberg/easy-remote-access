@@ -6,6 +6,18 @@
 -- Device codes are registered to accounts so group admins can request membership.
 alter table public.devices add column if not exists connection_code text;
 alter table public.devices alter column organization_id drop not null;
+-- A device can be associated with multiple groups. Keep organization_id as a
+-- legacy primary-group field for compatibility with older clients.
+create table if not exists public.organization_devices (
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  added_at timestamptz not null default now(),
+  primary key (organization_id,device_id)
+);
+insert into public.organization_devices(organization_id,device_id)
+select organization_id,id from public.devices where organization_id is not null
+on conflict do nothing;
+alter table public.organization_devices enable row level security;
 alter table public.profiles add column if not exists username text;
 
 -- Make sure new username-only Supabase accounts have a matching profile row.
@@ -115,7 +127,10 @@ begin
     if exists(select 1 from public.organization_members where organization_id=v_group and user_id=auth.uid() and role='member') then
       insert into public.era_group_member_consents(group_id,user_id,consented_at) values(v_group,auth.uid(),now()) on conflict(group_id,user_id) do update set consented_at=now();
     end if;
-    update public.devices set organization_id=v_group where id=v_id and exists(select 1 from public.organization_members where organization_id=v_group and user_id=auth.uid());
+    insert into public.organization_devices(organization_id,device_id)
+      select v_group,v_id where exists(select 1 from public.organization_members where organization_id=v_group and user_id=auth.uid())
+      on conflict do nothing;
+    update public.devices set organization_id=coalesce(organization_id,v_group) where id=v_id;
     update public.era_device_endpoints set approved_group_id=null where connection_code=v_code;
   end if;
   return v_id;
@@ -132,7 +147,7 @@ begin
   if length(v_name)<2 or length(v_name)>60 then raise exception 'Group name must be 2–60 characters'; end if;
   if v_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$' or length(v_slug)>40 then raise exception 'Invalid group address'; end if;
   if exists(select 1 from public.organizations where slug=v_slug) then raise exception 'That group address is already in use. Choose a different group name.'; end if;
-  insert into public.organizations(name,slug) values(v_name,v_slug) returning id into v_id;
+  insert into public.organizations(name,slug,created_by) values(v_name,v_slug,auth.uid()) returning id into v_id;
   insert into public.organization_members(organization_id,user_id,role) values(v_id,auth.uid(),'admin');
   return v_id;
 end; $$;
@@ -168,7 +183,11 @@ begin
   values(v_group_id,auth.uid(),'member') on conflict(organization_id,user_id) do nothing;
   insert into public.era_group_member_consents(group_id,user_id,consented_at)
   values(v_group_id,auth.uid(),now()) on conflict(group_id,user_id) do update set consented_at=now();
-  update public.devices set organization_id=v_group_id where owner_id=auth.uid() and (organization_id is null or organization_id=v_group_id);
+  insert into public.organization_devices(organization_id,device_id)
+  select v_group_id,id from public.devices where owner_id=auth.uid()
+  on conflict do nothing;
+  update public.devices set organization_id=coalesce(organization_id,v_group_id)
+  where owner_id=auth.uid() and organization_id is null;
   return v_group_id;
 end; $$;
 
@@ -181,7 +200,11 @@ begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
   if not exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=auth.uid()) then raise exception 'Join this group first'; end if;
   v_code=upper(regexp_replace(coalesce(p_connection_code,''),'[^A-Za-z0-9]','','g'));
-  update public.devices set organization_id=p_group_id where owner_id=auth.uid() and connection_code=v_code;
+  insert into public.organization_devices(organization_id,device_id)
+  select p_group_id,id from public.devices where owner_id=auth.uid() and connection_code=v_code
+  on conflict do nothing;
+  update public.devices set organization_id=coalesce(organization_id,p_group_id)
+  where owner_id=auth.uid() and connection_code=v_code;
   if not found then raise exception 'Register this device to your account first'; end if;
   return true;
 end; $$;
@@ -246,7 +269,7 @@ begin
   if not found then raise exception 'That connection code has not checked in with the Easy Remote Access extension recently. Ask the person to open the extension once, then retry.'; end if;
   select * into v_device from public.devices where connection_code=v_code limit 1;
   if found and exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=v_device.owner_id) then raise exception 'This account is already in the group'; end if;
-  if found and v_device.organization_id is not null and v_device.organization_id<>p_group_id then raise exception 'This device is already assigned to another group'; end if;
+  -- A device may be attached to more than one group.
   if exists(select 1 from public.era_group_join_requests where connection_code=v_code and group_id=p_group_id and status='pending' and expires_at>now()) then raise exception 'A request for this connection is already pending'; end if;
   insert into public.era_group_join_requests(group_id,requested_by,device_id,connection_code)
   values(p_group_id,auth.uid(),v_device.id,v_code) returning id into v_id;
@@ -277,7 +300,8 @@ begin
       end if;
       insert into public.organization_members(organization_id,user_id,role) values(v_req.group_id,v_device.owner_id,'member') on conflict(organization_id,user_id) do nothing;
       insert into public.era_group_member_consents(group_id,user_id,consented_at) values(v_req.group_id,v_device.owner_id,now()) on conflict(group_id,user_id) do update set consented_at=now();
-      update public.devices set organization_id=v_req.group_id where id=v_device.id;
+      insert into public.organization_devices(organization_id,device_id) values(v_req.group_id,v_device.id) on conflict do nothing;
+      update public.devices set organization_id=coalesce(organization_id,v_req.group_id) where id=v_device.id;
       update public.era_device_endpoints set owner_id=v_device.owner_id,device_id=v_device.id,approved_group_id=null where connection_code=v_code;
       v_needs_account:=false;
     else
@@ -304,7 +328,7 @@ begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
   if p_viewer_id !~ '^[A-Za-z0-9]{6,16}$' then raise exception 'Invalid viewer session ID'; end if;
   if not exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=auth.uid() and role='admin') then raise exception 'Only group admins can request admin connections'; end if;
-  if not exists(select 1 from public.devices d join public.organization_members m on m.organization_id=d.organization_id and m.user_id=d.owner_id where d.id=p_device_id and d.organization_id=p_group_id and m.role='member') then raise exception 'Admin connections are allowed only to member devices'; end if;
+  if not exists(select 1 from public.devices d join public.organization_devices od on od.device_id=d.id and od.organization_id=p_group_id join public.organization_members m on m.organization_id=p_group_id and m.user_id=d.owner_id where d.id=p_device_id and m.role='member') then raise exception 'Admin connections are allowed only to member devices'; end if;
   if not exists(select 1 from public.era_device_secrets where device_id=p_device_id) then raise exception 'This device extension is not registered for secure group requests yet. Ask the owner to register this device from the Groups page.'; end if;
   insert into public.era_group_admin_connect_requests(group_id,admin_user_id,device_id,viewer_id)
   values(p_group_id,auth.uid(),p_device_id,p_viewer_id) returning id into v_id;
@@ -451,7 +475,7 @@ begin
   if p_mode not in ('member','admin') then raise exception 'Invalid connection mode'; end if;
   select role into v_actor_role from public.organization_members where organization_id=p_group_id and user_id=auth.uid();
   if v_actor_role is null then raise exception 'You are not in this group'; end if;
-  select owner_id into v_owner from public.devices where id=p_device_id and organization_id=p_group_id;
+  select d.owner_id into v_owner from public.devices d join public.organization_devices od on od.device_id=d.id where d.id=p_device_id and od.organization_id=p_group_id;
   if v_owner is null then raise exception 'Device is not in this group'; end if;
   select role into v_target_role from public.organization_members where organization_id=p_group_id and user_id=v_owner;
   if v_target_role is null then raise exception 'Device owner is not in this group'; end if;
@@ -527,6 +551,7 @@ begin
   if not exists(select 1 from public.organization_members where organization_id=p_org_id and user_id=auth.uid() and role='admin') then raise exception 'Only group admins can remove members'; end if;
   if p_user_id=auth.uid() then raise exception 'You cannot remove yourself. Transfer admin ownership first.'; end if;
   if exists(select 1 from public.organization_members where organization_id=p_org_id and user_id=p_user_id and role='admin') and (select count(*) from public.organization_members where organization_id=p_org_id and role='admin')<=1 then raise exception 'The last group admin cannot be removed'; end if;
+  delete from public.organization_devices od using public.devices d where od.device_id=d.id and d.owner_id=p_user_id and od.organization_id=p_org_id;
   update public.devices set organization_id=null where owner_id=p_user_id and organization_id=p_org_id;
   delete from public.era_group_member_consents where group_id=p_org_id and user_id=p_user_id;
   delete from public.organization_members where organization_id=p_org_id and user_id=p_user_id;
@@ -536,9 +561,23 @@ end; $$;
 drop function if exists public.delete_my_account();
 create function public.delete_my_account()
 returns boolean language plpgsql security definer set search_path=public,auth as $$
-declare v_uid uuid:=auth.uid();
+declare v_uid uuid:=auth.uid(); v_group record; v_successor uuid;
 begin
   if v_uid is null then raise exception 'Sign in first'; end if;
+  -- Reassign owned groups to a remaining member; remove only empty groups.
+  for v_group in select id from public.organizations where created_by=v_uid loop
+    select user_id into v_successor from public.organization_members
+      where organization_id=v_group.id and user_id<>v_uid
+      order by case when role='admin' then 0 else 1 end, created_at asc nulls last
+      limit 1;
+    if v_successor is null then
+      delete from public.organizations where id=v_group.id;
+    else
+      update public.organization_members set role='admin'
+        where organization_id=v_group.id and user_id=v_successor;
+      update public.organizations set created_by=v_successor where id=v_group.id;
+    end if;
+  end loop;
   delete from public.organization_members where user_id=v_uid;
   delete from public.devices where owner_id=v_uid;
   delete from auth.users where id=v_uid;
@@ -575,7 +614,7 @@ drop policy if exists "device owners view own devices" on public.devices;
 create policy "device owners view own devices" on public.devices for select to authenticated using(owner_id=auth.uid());
 drop policy if exists "organization members view organization devices" on public.devices;
 create policy "organization members view organization devices" on public.devices for select to authenticated using(
-  organization_id is not null and exists(select 1 from public.organization_members m where m.organization_id=devices.organization_id and m.user_id=auth.uid())
+  exists(select 1 from public.organization_devices od join public.organization_members m on m.organization_id=od.organization_id where od.device_id=devices.id and m.user_id=auth.uid())
 );
 drop policy if exists "organization members view co-member profiles" on public.profiles;
 create policy "organization members view co-member profiles" on public.profiles for select to authenticated using(
@@ -700,8 +739,11 @@ begin
     insert into public.era_group_member_consents(group_id,user_id,consented_at)
     values(v_req.group_id,v_req.requested_by,now())
     on conflict(group_id,user_id) do update set consented_at=excluded.consented_at;
-    update public.devices set organization_id=v_req.group_id
-    where owner_id=v_req.requested_by and (organization_id is null or organization_id=v_req.group_id);
+    insert into public.organization_devices(organization_id,device_id)
+     select v_req.group_id,id from public.devices where owner_id=v_req.requested_by
+     on conflict do nothing;
+     update public.devices set organization_id=coalesce(organization_id,v_req.group_id)
+     where owner_id=v_req.requested_by and organization_id is null;
     update public.era_group_slug_join_requests
       set status='approved',reviewed_at=now(),reviewed_by=auth.uid()
       where id=v_req.id;
@@ -767,8 +809,11 @@ begin
   insert into public.era_group_member_consents(group_id,user_id,consented_at)
     values(v_group_id,auth.uid(),now()) on conflict(group_id,user_id)
     do update set consented_at=excluded.consented_at;
-  update public.devices set organization_id=v_group_id
-    where owner_id=auth.uid() and (organization_id is null or organization_id=v_group_id);
+  insert into public.organization_devices(organization_id,device_id)
+    select v_group_id,id from public.devices where owner_id=auth.uid()
+    on conflict do nothing;
+    update public.devices set organization_id=coalesce(organization_id,v_group_id)
+    where owner_id=auth.uid() and organization_id is null;
   return v_group_id;
 end; $$;
 revoke all on function public.create_group_join_link(uuid) from public;
