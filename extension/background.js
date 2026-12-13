@@ -39,7 +39,13 @@ async function ensureDefaultPassword() {
   const { pwKey } = await chrome.storage.local.get('pwKey');
   if (pwKey) return;
   const salt = b64u(rand(16));
-  await chrome.storage.local.set({ pwSalt: salt, pwKey: await deriveKey(DEFAULT_PASSWORD, salt), pwIsDefault: true });
+  await chrome.storage.local.set({ pwSalt: salt, pwKey: await deriveKey(DEFAULT_PASSWORD, salt), pwIsDefault: true, pwCustom: false });
+}
+async function saveConnectionPassword(password) {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new Error('Use a password between 8 and 128 characters.');
+  const salt = b64u(rand(16));
+  const key = await deriveKey(password, salt);
+  await chrome.storage.local.set({ pwSalt:salt, pwKey:key, pwIsDefault:false, pwCustom:true });
 }
 async function boot() {
   const st = await chrome.storage.local.get(['code', 'deviceSecret']);
@@ -78,7 +84,7 @@ async function clearPending(notify) {
   if (pending && notify) await publish(`X:${pending.vid}:${notify}`);
 }
 
-/* ---- incoming connections always require an explicit approval ---- */
+/* ---- incoming connections use the selected owner authentication mode ---- */
 async function notifyRequest(kind,title,message){
   try{
     const opts=await chrome.storage.local.get(['notifyConnections','notifyGroups','autoOpenPopup']);
@@ -90,7 +96,13 @@ async function notifyRequest(kind,title,message){
 async function onRequest(m) {
   const st = await chrome.storage.session.get(['active', 'pending', 'ready', 'auth']);
   if (st.active) return publish(`X:${m.vid}:busy`);
-
+  const prefs = await chrome.storage.local.get(['connectionMode','pwSalt']);
+  // Password access is available only after the owner starts tab sharing.
+  // Group-admin requests use their separate approval path and are not affected.
+  if (prefs.connectionMode === 'password') {
+    if (!st.ready || !prefs.pwSalt) return publish(`X:${m.vid}:notsharing`);
+    return challenge(m.vid, st, prefs.pwSalt);
+  }
   if (st.pending && Date.now() - st.pending.ts < PENDING_MS) return publish(`X:${m.vid}:busy`);
   await chrome.storage.session.set({ pending: { vid: m.vid, label: m.label, ts: Date.now() } });
   await chrome.action.setBadgeBackgroundColor({ color: '#0000ff' });
@@ -298,6 +310,8 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
     return true;
   }
   if (m.type === 'request' && fromOffscreen) { onRequest(m).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
+  if (m.type === 'saveConnectionPassword' && !fromOffscreen) { saveConnectionPassword(m.password).then(() => sendResponse({ok:true}), e => sendResponse({ok:false,error:e?.message||'Could not save password.'})); return true; }
+  if (m.type === 'setConnectionMode' && !fromOffscreen) { chrome.storage.local.get(['pwCustom']).then(st => { if (m.mode === 'password' && !st.pwCustom) { sendResponse({ok:false,error:'Set a custom connection password first.'}); return; } if (!['approval','password'].includes(m.mode)) { sendResponse({ok:false,error:'Invalid connection mode.'}); return; } chrome.storage.local.set({connectionMode:m.mode}).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false,error:'Could not save connection mode.'})); }); return true; }
   if (m.type === 'auth' && fromOffscreen) { onAuth(m).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
   if (m.type === 'adminRequest' && fromOffscreen) { onAdminRequest(m).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
   if (m.type === 'groupJoinRequest' && fromOffscreen) { onGroupJoinRequest(m).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
