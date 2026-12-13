@@ -352,7 +352,7 @@ const enc = (s) => new TextEncoder().encode(s);
 const ERA_INSTALL_SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRb2-BQcez6fFf1fER8vBwzPi90qswieA7g0R8m4FfuuvjMOkbFF23LvgaV56Lx9JQ70LZWJeNkb42t/pub?output=csv';
 let eraExtensionDetected = false, eraInstallUrl = '';
 function firstCsvCell(csv) {
-  const s=String(csv||'').replace(/^\\uFEFF/,'').trim();
+  const s=String(csv||'').replace(/^\uFEFF/,'').trim();
   if(!s)return '';
   let value='', quoted=false;
   for(let i=0;i<s.length;i++){
