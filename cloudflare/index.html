@@ -563,7 +563,7 @@ async function performConnect(adminConnect = null, historyIntent = null) {
       if (typeof m !== 'string') return;
       if (m.startsWith(`X:${vid}:`)) {
         const reason = m.slice(3 + vid.length);
-        if (reason === 'badpassword' && manualPw === null) {
+        if (reason === 'badpassword') {
           // the (default or guessed) password didn't work: ask for the real one, then ask again
           setStatus('Wrong password.');
           try { manualPw = await askPassword(); } catch (e) { reject(e); return; }
@@ -579,6 +579,7 @@ async function performConnect(adminConnect = null, historyIntent = null) {
         let pw;
         if (manualPw !== null) pw = manualPw;
         else { setStatus('Connection password required.'); clearTimeout(timer); try { pw = await askPassword(); } catch (e) { reject(e); return; } setStatus('Checking password…'); arm(); }
+        manualPw = null;
         const proof = await proofFor(pw, salt, nonce, vid);
         await send(`P:${vid}:${proof}`);
       } else if (m.startsWith(`O:${vid}:`)) {
