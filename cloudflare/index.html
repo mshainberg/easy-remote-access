@@ -538,7 +538,7 @@ const REASONS = {
   admindenied: 'This device no longer recognizes your admin access. Ask the owner to approve it again.',
 };
 const mkErr = (msg, code) => { const e = new Error(msg); e.code = code; return e; };
-const DEFAULT_PASSWORD = '12345678';
+
 
 async function performConnect(adminConnect = null, historyIntent = null) {
   showErr('');
@@ -549,7 +549,7 @@ async function performConnect(adminConnect = null, historyIntent = null) {
   const vid = randId(10);
   const topic = `${relayBase}/lanremote-${code}`;
   pendingGroupHistoryIntent = historyIntent || adminConnect?.historyIntent || null; groupHistoryCloseRequested = false;
-  let chan = null, timer = null, triedDefault = false, manualPw = null, signalingComplete = false;
+  let chan = null, timer = null, manualPw = null, signalingComplete = false;
   const collectOffer = makeChunkCollector();
   try {
     chan = subscribeRelay(topic, (m) => onMsg(m).catch((e) => reject(e)));
@@ -578,12 +578,7 @@ async function performConnect(adminConnect = null, historyIntent = null) {
         const [salt, nonce] = m.slice(3 + vid.length).split(':');
         let pw;
         if (manualPw !== null) pw = manualPw;
-        else if (!triedDefault) { pw = DEFAULT_PASSWORD; triedDefault = true; setStatus('Trying the default password…'); }
-        else {
-          setStatus('Password required.'); clearTimeout(timer);
-          try { pw = await askPassword(); } catch (e) { reject(e); return; }
-          setStatus('Checking password…'); arm();
-        }
+        else { setStatus('Connection password required.'); clearTimeout(timer); try { pw = await askPassword(); } catch (e) { reject(e); return; } setStatus('Checking password…'); arm(); }
         const proof = await proofFor(pw, salt, nonce, vid);
         await send(`P:${vid}:${proof}`);
       } else if (m.startsWith(`O:${vid}:`)) {
