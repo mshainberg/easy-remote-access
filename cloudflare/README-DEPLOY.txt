@@ -3,7 +3,7 @@ EASY REMOTE ACCESS v3.9.5 — DEPLOYMENT
 1. Upload the contents of this cloudflare/ folder to the ROOT of your existing Cloudflare Pages project:
    https://easy-remote-access.pages.dev/
 2. Replace the existing extension files with the contents of extension/ and reload it at chrome://extensions.
-3. No Supabase SQL migration is required for this update.
+3. IMPORTANT: Run cloudflare/supabase-migration.sql in the Supabase SQL Editor after deploying these files. This migration adds multi-group device associations and repairs group creation/account deletion. Back up your database first.
 
 Fixes in this build:
 - Prevents repeated extension device-info messages from rebuilding the Groups dashboard while menus are open.
