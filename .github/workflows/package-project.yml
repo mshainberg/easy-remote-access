@@ -1,0 +1,26 @@
+name: Package Easy Remote Access
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Create ZIP with the two project folders
+        run: zip -r Easy-Remote-Access-v3.9.4.zip cloudflare extension
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Easy-Remote-Access-v3.9.4
+          path: Easy-Remote-Access-v3.9.4.zip
+          if-no-files-found: error
+          retention-days: 30
