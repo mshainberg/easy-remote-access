@@ -601,6 +601,7 @@ drop policy if exists "public can resolve group links" on public.organizations;
 create policy "public can resolve group links" on public.organizations for select to anon,authenticated using(true);
 
 alter table public.organization_members enable row level security;
+drop policy if exists "group members can view group roster" on public.organization_members;
 drop function if exists public.era_is_group_member(uuid);
 create function public.era_is_group_member(p_group_id uuid)
 returns boolean language sql stable security definer set search_path=public as $$
