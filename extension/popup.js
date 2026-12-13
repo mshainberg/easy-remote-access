@@ -28,7 +28,7 @@ async function render(syncPreferences = false) {
     drawQr(current.link);
   }
   if (ses.groupPage && Date.now()-ses.groupPage.ts < 3600000) { $('groupPageNotice').hidden=false; $('groupPageNotice').textContent=ses.groupPage.slug==='home'?'Easy Remote Access page detected. Open a group link or create/sign in to your account.':`Group page detected: /${ses.groupPage.slug}.`; } else $('groupPageNotice').hidden=true;
-  const prefs=await chrome.storage.local.get(['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwCustom']);
+  const prefs=await chrome.storage.local.get(['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwCustom','extensionInstallUrl']);
   if(syncPreferences) { $('connectionMode').value=prefs.connectionMode==='password'?'password':'approval'; $('passwordSettings').hidden=prefs.connectionMode!=='password';  $('passwordStatus').textContent=prefs.pwCustom?'Custom connection password saved.':'A custom password is required before enabling password connections.'; }
   $('connectionModeNote').textContent=prefs.connectionMode==='password'?'Visitors can connect any time with the saved password. Sharing starts automatically after authentication.':'New visitors must be approved before connecting.';
   if(syncPreferences) {
