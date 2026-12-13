@@ -32,6 +32,10 @@ async function render(syncPreferences = false) {
   if(syncPreferences) { $('connectionMode').value=prefs.connectionMode==='password'?'password':'approval'; $('passwordSettings').hidden=prefs.connectionMode!=='password';  $('passwordStatus').textContent=prefs.pwCustom?'Custom connection password saved.':'A custom password is required before enabling password connections.'; }
   $('connectionModeNote').textContent=prefs.connectionMode==='password'?'Visitors can connect any time with the saved password. Sharing starts automatically after authentication.':'New visitors must be approved before connecting.';
   if(syncPreferences) {
+    $('extensionInstallUrl').value=prefs.extensionInstallUrl||'';
+    $('extensionInstallUrlStatus').textContent=prefs.extensionInstallUrl?'Installation link saved.':'Add the public install link after publishing.';
+  }
+  if(syncPreferences) {
     $('notifyConnections').checked=prefs.notifyConnections!==false;
     $('notifyGroups').checked=prefs.notifyGroups!==false;
     $('autoOpenPopup').checked=prefs.autoOpenPopup!==false;
@@ -101,6 +105,16 @@ for (const id of ['notifyConnections','notifyGroups','autoOpenPopup']) {
     await chrome.storage.local.set({ [id]: $(id).checked });
   });
 }
+
+$('saveExtensionInstallUrl').addEventListener('click',async()=>{
+  const value=$('extensionInstallUrl').value.trim();
+  if(value){
+    try{const u=new URL(value);if(!['http:','https:'].includes(u.protocol))throw new Error();}catch{$('extensionInstallUrlStatus').textContent='Enter a valid http:// or https:// URL.';return;}
+  }
+  await chrome.storage.local.set({extensionInstallUrl:value});
+  $('extensionInstallUrlStatus').textContent=value?'Installation link saved.':'Installation link cleared.';
+  $('err').textContent='';
+});
 
 /* ---- connection authentication settings ---- */
 $('connectionMode').addEventListener('change', async () => {
