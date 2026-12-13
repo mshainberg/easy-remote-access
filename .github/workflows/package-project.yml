@@ -16,11 +16,11 @@ jobs:
       - name: Check out project
         uses: actions/checkout@v4
       - name: Create ZIP with the two project folders
-        run: zip -r /tmp/Easy-Remote-Access-v3.9.4.zip cloudflare extension
+        run: zip -r /tmp/Easy-Remote-Access-v3.9.5.zip cloudflare extension
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Easy-Remote-Access-v3.9.4
-          path: /tmp/Easy-Remote-Access-v3.9.4.zip
+          name: Easy-Remote-Access-v3.9.5
+          path: /tmp/Easy-Remote-Access-v3.9.5.zip
           if-no-files-found: error
           retention-days: 30
