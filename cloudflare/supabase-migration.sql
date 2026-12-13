@@ -19,12 +19,10 @@ select organization_id,id from public.devices where organization_id is not null
 on conflict do nothing;
 alter table public.organization_devices enable row level security;
 drop policy if exists "group members and device owners view device group links" on public.organization_devices;
-create policy "group members and device owners view device group links"
+create policy "group members view device group links"
 on public.organization_devices for select to authenticated using (
   exists(select 1 from public.organization_members m
     where m.organization_id=organization_devices.organization_id and m.user_id=auth.uid())
-  or exists(select 1 from public.devices d
-    where d.id=organization_devices.device_id and d.owner_id=auth.uid())
 );
 revoke insert,update,delete on public.organization_devices from anon,authenticated;
 grant select on public.organization_devices to authenticated;
