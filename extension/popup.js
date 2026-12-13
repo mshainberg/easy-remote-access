@@ -18,7 +18,7 @@ function drawQr(link) {
 }
 
 async function render(syncPreferences = false) {
-  const st = await chrome.storage.local.get(['code']);
+  const st = await chrome.storage.local.get(['code','connectionMode','pwCustom']);
   const ses = await chrome.storage.session.get(['pending', 'pendingGroupJoin', 'groupPage', 'ready', 'active']);
   if (st.code && st.code !== current.code) {
     current.code = st.code;
@@ -28,7 +28,9 @@ async function render(syncPreferences = false) {
     drawQr(current.link);
   }
   if (ses.groupPage && Date.now()-ses.groupPage.ts < 3600000) { $('groupPageNotice').hidden=false; $('groupPageNotice').textContent=ses.groupPage.slug==='home'?'Easy Remote Access page detected. Open a group link or create/sign in to your account.':`Group page detected: /${ses.groupPage.slug}.`; } else $('groupPageNotice').hidden=true;
-  const prefs=await chrome.storage.local.get(['notifyConnections','notifyGroups','autoOpenPopup']);
+  const prefs=await chrome.storage.local.get(['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwCustom']);
+  if(syncPreferences) { $('connectionMode').value=prefs.connectionMode==='password'?'password':'approval'; $('passwordSettings').hidden=prefs.connectionMode!=='password'; $('startPasswordSharing').hidden=prefs.connectionMode!=='password'; $('passwordStatus').textContent=prefs.pwCustom?'Custom connection password saved.':'A custom password is required before enabling password connections.'; }
+  $('connectionModeNote').textContent=prefs.connectionMode==='password'?'Password mode is active. Start password-protected sharing before visitors can connect.':'New visitors must be approved before connecting.';
   if(syncPreferences) {
     $('notifyConnections').checked=prefs.notifyConnections!==false;
     $('notifyGroups').checked=prefs.notifyGroups!==false;
@@ -100,6 +102,24 @@ for (const id of ['notifyConnections','notifyGroups','autoOpenPopup']) {
   });
 }
 
+/* ---- connection authentication settings ---- */
+$('connectionMode').addEventListener('change', async () => {
+  const result=await chrome.runtime.sendMessage({type:'setConnectionMode',mode:$('connectionMode').value});
+  if(!result?.ok){$('err').textContent=result?.error||'Could not change connection method.';$('connectionMode').value='approval';$('passwordSettings').hidden=true;$('startPasswordSharing').hidden=true;return;}
+  $('err').textContent='';$('passwordSettings').hidden=$('connectionMode').value!=='password';$('startPasswordSharing').hidden=$('connectionMode').value!=='password';
+  $('connectionModeNote').textContent=$('connectionMode').value==='password'?'Password mode is active. Start password-protected sharing before visitors can connect.':'New visitors must be approved before connecting.';
+});
+$('saveConnectionPassword').addEventListener('click',async()=>{
+  const result=await chrome.runtime.sendMessage({type:'saveConnectionPassword',password:$('connectionPassword').value});
+  if(!result?.ok){$('passwordStatus').textContent=result?.error||'Could not save password.';return;}
+  $('connectionPassword').value='';$('passwordStatus').textContent='Connection password saved. You can now enable password connections.';$('err').textContent='';
+});
+$('startPasswordSharing').addEventListener('click',async()=>{
+  const prefs=await chrome.storage.local.get(['connectionMode','pwCustom']);
+  if(prefs.connectionMode!=='password'||!prefs.pwCustom){$('err').textContent='Choose password mode and save a custom password first.';return;}
+  await start(true);
+});
+
 /* ---- request / share ---- */
 $('groupJoinAccept').addEventListener('click', async () => {
   $('groupJoinAccept').disabled=true;
@@ -160,7 +180,7 @@ async function start(persistent) {
 $('tab').addEventListener('click', () => start(false));   // retry button, shown only if the automatic start failed
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && Object.keys(changes).every(k => ['notifyConnections','notifyGroups','autoOpenPopup'].includes(k))) return;
+  if (area === 'local' && Object.keys(changes).every(k => ['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwKey','pwSalt','pwCustom'].includes(k))) return;
   // Do not rebuild the popup when only preferences changed: this keeps focus and the
   // live checkbox state intact while the user is interacting with the settings.
   render(false);
