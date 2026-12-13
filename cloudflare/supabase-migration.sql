@@ -578,7 +578,7 @@ begin
   for v_group in select id from public.organizations where created_by=v_uid loop
     select user_id into v_successor from public.organization_members
       where organization_id=v_group.id and user_id<>v_uid
-      order by case when role='admin' then 0 else 1 end, created_at asc nulls last
+      order by case when role='admin' then 0 else 1 end, user_id
       limit 1;
     if v_successor is null then
       delete from public.organizations where id=v_group.id;
