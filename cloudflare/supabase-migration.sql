@@ -278,7 +278,7 @@ begin
   select * into v_endpoint from public.era_device_endpoints where connection_code=v_code and last_seen_at>now()-interval '3 minutes';
   if not found then raise exception 'That connection code has not checked in with the Easy Remote Access extension recently. Ask the person to open the extension once, then retry.'; end if;
   select * into v_device from public.devices where connection_code=v_code limit 1;
-  if found and exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=v_device.owner_id) then raise exception 'This account is already in the group'; end if;
+  -- Existing members may register additional devices in the same group.
   -- A device may be attached to more than one group.
   if exists(select 1 from public.era_group_join_requests where connection_code=v_code and group_id=p_group_id and status='pending' and expires_at>now()) then raise exception 'A request for this connection is already pending'; end if;
   insert into public.era_group_join_requests(group_id,requested_by,device_id,connection_code)
@@ -562,7 +562,10 @@ begin
   if p_user_id=auth.uid() then raise exception 'You cannot remove yourself. Transfer admin ownership first.'; end if;
   if exists(select 1 from public.organization_members where organization_id=p_org_id and user_id=p_user_id and role='admin') and (select count(*) from public.organization_members where organization_id=p_org_id and role='admin')<=1 then raise exception 'The last group admin cannot be removed'; end if;
   delete from public.organization_devices od using public.devices d where od.device_id=d.id and d.owner_id=p_user_id and od.organization_id=p_org_id;
-  update public.devices set organization_id=null where owner_id=p_user_id and organization_id=p_org_id;
+  update public.devices d set organization_id=(
+    select od.organization_id from public.organization_devices od
+    where od.device_id=d.id order by od.added_at asc limit 1
+  ) where d.owner_id=p_user_id and d.organization_id=p_org_id;
   delete from public.era_group_member_consents where group_id=p_org_id and user_id=p_user_id;
   delete from public.organization_members where organization_id=p_org_id and user_id=p_user_id;
   return true;
