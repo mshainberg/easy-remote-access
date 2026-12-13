@@ -104,15 +104,27 @@ for (const id of ['notifyConnections','notifyGroups','autoOpenPopup']) {
 
 /* ---- connection authentication settings ---- */
 $('connectionMode').addEventListener('change', async () => {
-  const result=await chrome.runtime.sendMessage({type:'setConnectionMode',mode:$('connectionMode').value});
+  const mode=$('connectionMode').value;
+  if(mode==='password'){
+    $('passwordSettings').hidden=false;
+    const prefs=await chrome.storage.local.get('pwCustom');
+    if(!prefs.pwCustom){$('passwordStatus').textContent='Set and save a custom password before password mode can be enabled.';return;}
+  }
+  const result=await chrome.runtime.sendMessage({type:'setConnectionMode',mode});
   if(!result?.ok){$('err').textContent=result?.error||'Could not change connection method.';$('connectionMode').value='approval';$('passwordSettings').hidden=true;$('startPasswordSharing').hidden=true;return;}
-  $('err').textContent='';$('passwordSettings').hidden=$('connectionMode').value!=='password';$('startPasswordSharing').hidden=$('connectionMode').value!=='password';
-  $('connectionModeNote').textContent=$('connectionMode').value==='password'?'Password mode is active. Start password-protected sharing before visitors can connect.':'New visitors must be approved before connecting.';
+  $('err').textContent='';$('passwordSettings').hidden=mode!=='password';$('startPasswordSharing').hidden=mode!=='password';
+  $('connectionModeNote').textContent=mode==='password'?'Password mode is active. Start password-protected sharing before visitors can connect.':'New visitors must be approved before connecting.';
 });
 $('saveConnectionPassword').addEventListener('click',async()=>{
   const result=await chrome.runtime.sendMessage({type:'saveConnectionPassword',password:$('connectionPassword').value});
   if(!result?.ok){$('passwordStatus').textContent=result?.error||'Could not save password.';return;}
-  $('connectionPassword').value='';$('passwordStatus').textContent='Connection password saved. You can now enable password connections.';$('err').textContent='';
+  $('connectionPassword').value='';$('passwordStatus').textContent='Connection password saved.';$('err').textContent='';
+  if($('connectionMode').value==='password'){
+    const modeResult=await chrome.runtime.sendMessage({type:'setConnectionMode',mode:'password'});
+    if(!modeResult?.ok){$('passwordStatus').textContent=modeResult?.error||'Password saved, but password mode could not be enabled.';return;}
+    $('startPasswordSharing').hidden=false;
+    $('connectionModeNote').textContent='Password mode is active. Start password-protected sharing before visitors can connect.';
+  }
 });
 $('startPasswordSharing').addEventListener('click',async()=>{
   const prefs=await chrome.storage.local.get(['connectionMode','pwCustom']);
