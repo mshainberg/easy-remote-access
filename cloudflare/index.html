@@ -360,7 +360,7 @@ function firstCsvCell(csv) {
     if(ch==='"'&&quoted&&s[i+1]==='"'){value+='"';i++;}
     else if(ch==='"')quoted=!quoted;
     else if(ch===','&&!quoted)break;
-    else if((ch==='\\n'||ch==='\\r')&&!quoted)break;
+    else if((ch==='\n'||ch==='\r')&&!quoted)break;
     else value+=ch;
   }
   return value.trim().replace(/^"|"$/g,'').trim();
