@@ -274,11 +274,11 @@
           <div class="row"><button id="groupConsentJoin" class="primary" disabled>Join group and approve access</button><button id="groupConsentCancel">Cancel</button></div>
           <p id="groupConsentError" class="err" role="alert"></p>
         </div>
-        <div class="card" id="groupJoinPendingCard" hidden>
-          <h2>Join request submitted</h2>
-          <p id="groupJoinPendingText">Your request is waiting for a group admin to review it.</p>
-          <div class="row"><button id="groupJoinCheckStatus" class="primary">Check approval status</button><button id="groupJoinCancel">Cancel</button></div>
-          <p id="groupJoinPendingError" class="err" role="status"></p>
+        <div class="card" id="groupAccessRequiredCard" hidden>
+          <h2>Group access required</h2>
+          <p id="groupAccessRequiredText">Sign in with an account that already belongs to this group, or use a secure invitation link.</p>
+          <p>Ask a group admin to send you the secure join link or invite your connection code/link from the group dashboard. Opening this group address by itself does not send a join request.</p>
+          <button id="groupAccessHome" type="button">Back to your groups</button>
         </div>
         <div id="groupHome">
           <p id="groupRouteError" class="err"></p>
@@ -304,7 +304,6 @@
             <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link"><button id="groupMemberRequest" class="primary">Request to add</button></div>
             <p id="groupMemberRequestStatus" class="err" role="status"></p>
           </div>
-          <div class="card" id="groupJoinRequestsCard" hidden><div class="group-section-title"><h2>Join requests</h2><span id="groupJoinRequestsCount" class="dim"></span></div><div id="groupJoinRequestsList" class="history-list"></div><p id="groupJoinRequestsEmpty" class="dim" hidden>No pending join requests.</p></div>
           <div class="card"><div class="group-section-title"><h2>People in this group</h2><span id="groupMemberCount" class="dim"></span></div><div id="orgMembers" class="org-member-grid"></div></div>
           <div class="card" id="groupHistoryCard" hidden><h2>Connection history</h2><p class="dim">Connections made from the group dashboard are recorded here for admins.</p><div id="groupHistoryList" class="history-list"></div><p id="groupHistoryEmpty" class="dim" hidden>No connections have been recorded yet.</p></div>
         </div>
@@ -1038,7 +1037,7 @@ function showView(view) {
 const SUPABASE_URL = 'https://vamsegwlozudrqljuznu.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qY58piLRj6JWRGRuTXT3qg_Z1FQg3aP';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, pendingJoinRequestId = null, groupJoinTimeout = null, groupJoinPoll = null, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null;
+let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, pendingConsentIsExistingMember = false, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null;
 function applyTheme(){ const theme=localStorage.getItem('eraTheme')||'light'; const accent=localStorage.getItem('eraAccent')||'#0000ff'; document.body.classList.toggle('dark',theme==='dark'); document.body.style.setProperty('--text',accent); document.body.style.setProperty('--line',accent); document.body.style.setProperty('--dim',theme==='dark'?'#aab4d6':accent); for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).value=theme; for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).value=accent; }
 applyTheme();
 for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).onchange=()=>{localStorage.setItem('eraTheme',$(id).value);applyTheme();};
@@ -1082,8 +1081,8 @@ if($('accountSignOut')) $('accountSignOut').onclick=async()=>{await sb.auth.sign
 function orgEmail(username){const u=username.trim().toLowerCase();if(!/^[a-z0-9_][a-z0-9_.-]{2,31}$/.test(u))throw new Error('Use 3–32 letters, numbers, dots, dashes or underscores for your username.');return `${u}@era-login.invalid`;}
 function orgError(id,e){const el=$(id);if(el)el.textContent=e?.message||String(e);}
 function makeOrgSlug(name){return String(name||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);}
-$('orgToggle').onclick=async()=>{window.__requestedOrgSlug='';selectedOrg=null;selectedRole=null;pendingConsentOrg=null;$('groupConsentCard').hidden=true;history.pushState({},'','/');showView('orgPanel');try{await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
-if($('orgHomeBtn')) $('orgHomeBtn').onclick=()=>{window.__requestedOrgSlug='';history.pushState({},'','/');selectedOrg=null;pendingConsentOrg=null;$('groupConsentCard').hidden=true;document.body.classList.remove('org-mode');showView('orgPanel');refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
+$('orgToggle').onclick=async()=>{window.__requestedOrgSlug='';window.__joinInviteCode='';selectedOrg=null;selectedRole=null;pendingConsentOrg=null;pendingConsentIsExistingMember=false;$('groupConsentCard').hidden=true;$('groupAccessRequiredCard').hidden=true;history.pushState({},'','/');showView('orgPanel');try{await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
+if($('orgHomeBtn')) $('orgHomeBtn').onclick=()=>{window.__requestedOrgSlug='';window.__joinInviteCode='';history.pushState({},'','/');selectedOrg=null;pendingConsentOrg=null;pendingConsentIsExistingMember=false;$('groupConsentCard').hidden=true;$('groupAccessRequiredCard').hidden=true;document.body.classList.remove('org-mode');showView('orgPanel');refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
 $('orgBack').onclick=()=>showView('setup');
 $('orgSignUp').onclick=async()=>{orgError('orgAuthError','');try{const username=$('orgUsername').value.trim().toLowerCase(),password=$('orgPassword').value;if(password.length<8)throw new Error('Use a password with at least 8 characters.');const email=orgEmail(username);const {data,error}=await sb.auth.signUp({email,password,options:{data:{username}}});if(error){if(/already registered|already exists/i.test(error.message||''))throw new Error('That username already has an account. Try Sign in. If this was an earlier unconfirmed attempt, open Supabase → Authentication → Users and confirm that user or delete the unconfirmed user, then try again.');throw error;}if(!data.session)throw new Error('Supabase created the account but did not sign you in. This app uses username-only accounts with a private .invalid email, so email confirmation cannot work. In Supabase open Authentication → Sign In / Providers → Email and turn OFF Confirm email. If this attempt already created the username, confirm or delete that unconfirmed user under Authentication → Users before retrying.');$('orgPassword').value='';await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
 $('orgSignIn').onclick=async()=>{orgError('orgAuthError','');try{const email=orgEmail($('orgUsername').value);const {error}=await sb.auth.signInWithPassword({email,password:$('orgPassword').value});if(error)throw error;$('orgPassword').value='';await refreshOrgSession();}catch(e){orgError('orgAuthError',e);}};
@@ -1112,10 +1111,10 @@ function setGroupsButton(){ if(orgUser){localStorage.setItem('eraEverSignedIn','
 async function refreshOrgSession(){
   if($('groupRouteError'))$('groupRouteError').textContent='';
   const {data,error}=await sb.auth.getSession();if(error)throw error;orgUser=data.session?.user||null;setGroupsButton();if(orgUser&&detectedDeviceCode)await autoRegisterDetectedDevice();
-  $('orgAuthCard').hidden=!!orgUser;$('orgWorkspace').hidden=!orgUser;$('groupConsentCard').hidden=true;$('groupJoinPendingCard').hidden=true;
+  $('orgAuthCard').hidden=!!orgUser;$('orgWorkspace').hidden=!orgUser;$('groupConsentCard').hidden=true;$('groupAccessRequiredCard').hidden=true;
   $('orgUsername').disabled=!!orgUser;$('orgPassword').hidden=!!orgUser;$('orgSignUp').hidden=!!orgUser;$('orgSignIn').hidden=!!orgUser;$('orgGoogleSignIn').hidden=!!orgUser;
-  $('orgAuthTitle').textContent=window.__requestedOrgSlug?'Join this group':'Create a group or sign in';
-  $('orgAuthIntro').textContent=window.__requestedOrgSlug?`Sign in or create an account to continue. Before joining “${window.__requestedOrgSlug}”, you'll review and approve the group's device-access permissions.`:'Create an account or sign in to create and manage groups. To join, open the exact group address shared by a group member.';
+  $('orgAuthTitle').textContent=window.__requestedOrgSlug?'Sign in to access this group':'Create a group or sign in';
+  $('orgAuthIntro').textContent=window.__requestedOrgSlug?`Sign in with an account that already has access to “${window.__requestedOrgSlug}”. To join, use the secure invitation link from a group admin, or ask them to invite your connection code/link.`:'Create an account or sign in to create and manage groups. Group access requires membership or a secure invitation from a group admin.';
   $('orgUserStatus').textContent=orgUser?`Signed in as ${orgUser.user_metadata?.username||orgUser.email}`:'Not signed in';
   if($('accountSettings')) $('accountSettings').innerHTML=orgUser?'<label>Change username <input id="accountNewUsername" maxlength="32" placeholder="New username"></label><button id="accountSaveUsername">Save username</button><label>Change password <input id="accountNewPassword" type="password" minlength="8" placeholder="New password"></label><button id="accountSavePassword">Change password</button><button id="accountDelete" class="danger">Delete account</button><p id="accountError" class="err"></p>':'Sign in to manage your account.';
   if($('accountSignOut')) $('accountSignOut').hidden=!orgUser;
@@ -1129,10 +1128,8 @@ async function refreshOrgSession(){
       if(!org){$('groupRouteError').textContent='This group link was not found. Check the address with the person who shared it.';$('groupHome').hidden=false;$('groupDashboard').hidden=true;return;}
       const {data:membership,error:memErr}=await sb.from('organization_members').select('role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;
       if(!membership){
-        const {data:pendingRequest,error:pendingError}=await sb.from('era_group_slug_join_requests').select('id,status').eq('group_id',org.id).eq('requested_by',orgUser.id).eq('status','pending').order('created_at',{ascending:false}).limit(1).maybeSingle();
-        if(pendingError)throw pendingError;
-        if(pendingRequest){showGroupJoinPending(org,pendingRequest.id);return;}
-        showGroupConsent(org);return;
+        if(window.__joinInviteCode){showGroupConsent(org,false);return;}
+        showGroupAccessRequired(org);return;
       }
       await openOrganization(org,membership.role);
     } else { $('groupDashboard').hidden=true;$('groupHome').hidden=false; }
@@ -1141,11 +1138,18 @@ async function refreshOrgSession(){
     $('groupDashboard').hidden=true;$('groupHome').hidden=true;
   }
 }
-function showGroupConsent(org){
-  pendingConsentOrg=org;selectedOrg=org;selectedRole='member';
-  $('groupConsentIntro').textContent=window.__joinInviteCode?'This admin-generated invite link lets you join without waiting for a separate group-admin review. Review and accept the group access notice below to continue.':'Before joining, review what group access means:';
+function showGroupAccessRequired(org){
+  pendingConsentOrg=null;pendingConsentIsExistingMember=false;selectedOrg=org;selectedRole=null;
+  $('groupConsentCard').hidden=true;$('groupAccessRequiredCard').hidden=false;
+  $('groupHome').hidden=true;$('groupDashboard').hidden=true;$('deviceRegisterCard').hidden=true;
+  $('orgHeaderName').textContent=org.name;$('groupAccessRequiredText').textContent=`Your account does not have access to “${org.name}”. Sign in with an account that is already a member, or ask a group admin for the secure join link or an invitation using your connection code/link.`;
+  history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);window.__requestedOrgSlug=org.slug;document.body.classList.add('org-mode');
+}
+function showGroupConsent(org,existingMember=false){
+  pendingConsentOrg=org;pendingConsentIsExistingMember=existingMember;selectedOrg=org;selectedRole='member';
+  $('groupConsentIntro').textContent=existingMember?'Review and confirm the group device-access permissions to continue.':'This secure invitation lets you join this group. Review and accept the group access notice below to continue.';
   $('groupConsentName').textContent=org.name;$('groupConsentCheck').checked=false;$('groupConsentJoin').disabled=true;$('groupConsentError').textContent='';
-  $('groupConsentCard').hidden=false;$('groupHome').hidden=true;$('groupDashboard').hidden=true;$('orgWorkspace').hidden=false;
+  $('groupConsentCard').hidden=false;$('groupAccessRequiredCard').hidden=true;$('groupHome').hidden=true;$('groupDashboard').hidden=true;$('orgWorkspace').hidden=false;
   $('deviceRegisterCard').hidden=true;$('orgHeaderName').textContent=org.name;
   history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);window.__requestedOrgSlug=org.slug;document.body.classList.add('org-mode');
 }
@@ -1159,61 +1163,20 @@ $('groupConsentJoin').onclick=async()=>{
       const {error}=await sb.rpc('join_group_by_invite_code',{p_slug:org.slug,p_join_code:window.__joinInviteCode,p_approve_admin_access:true});
       if(error)throw error;
       window.__joinInviteCode='';
-      const {data:membership,error:membershipError}=await sb.from('organization_members').select('role').eq('organization_id',org.id).eq('user_id',orgUser.id).single();
-      if(membershipError)throw membershipError;
-      await openOrganization(org,membership.role);
-    } else {
-      const {data:requestId,error}=await sb.rpc('join_group_by_slug',{p_slug:org.slug,p_approve_admin_access:true});
+    }else if(pendingConsentIsExistingMember){
+      const {error}=await sb.rpc('join_group_by_slug',{p_slug:org.slug,p_approve_admin_access:true});
       if(error)throw error;
-      if(!requestId)throw new Error('The server did not return a join request ID. Please try again.');
-      showGroupJoinPending(org,requestId);
-      $('groupJoinPendingText').textContent='Your request has been sent. A group admin must approve it before you become a member.';
-      $('groupJoinPendingError').textContent='';
+    }else{
+      throw new Error('A secure group invitation is required. Ask a group admin to send you the join link or invite your connection code/link.');
     }
+    pendingConsentIsExistingMember=false;
+    const {data:membership,error:membershipError}=await sb.from('organization_members').select('role').eq('organization_id',org.id).eq('user_id',orgUser.id).single();
+    if(membershipError)throw membershipError;
+    await openOrganization(org,membership.role);
   }catch(e){$('groupConsentError').textContent=e.message;$('groupConsentJoin').disabled=false;}
 };
-function showGroupJoinPending(org,requestId=null){
-  pendingConsentOrg=org;selectedOrg=org;selectedRole=null;if(requestId)pendingJoinRequestId=requestId;
-  $('groupConsentCard').hidden=true;$('groupJoinPendingCard').hidden=false;
-  $('groupHome').hidden=true;$('groupDashboard').hidden=true;$('deviceRegisterCard').hidden=true;
-  $('orgHeaderName').textContent=org.name;
-  history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);
-  window.__requestedOrgSlug=org.slug;document.body.classList.add('org-mode');
-}
-async function checkGroupJoinStatus(){
-  $('groupJoinPendingError').textContent='';
-  try{
-    if(!orgUser||!selectedOrg)throw new Error('Sign in and open the group link again.');
-    let query=sb.from('era_group_slug_join_requests').select('id,status').eq('group_id',selectedOrg.id).eq('requested_by',orgUser.id).order('created_at',{ascending:false}).limit(1);
-    if(pendingJoinRequestId)query=query.eq('id',pendingJoinRequestId);
-    const {data:rows,error}=await query;
-    if(error)throw error;
-    const request=rows?.[0];
-    if(!request){$('groupJoinPendingError').textContent='No join request was found. Return to the group link and submit the request again.';return;}
-    pendingJoinRequestId=request.id;
-    if(request.status==='approved'){
-      const {data:membership,error:membershipError}=await sb.from('organization_members').select('role').eq('organization_id',selectedOrg.id).eq('user_id',orgUser.id).maybeSingle();
-      if(membershipError)throw membershipError;
-      if(!membership){$('groupJoinPendingError').textContent='The request is approved, but membership has not appeared yet. Try checking again.';return;}
-      pendingJoinRequestId=null;
-      await openOrganization(selectedOrg,membership.role);
-    }else if(request.status==='declined'){
-      $('groupJoinPendingText').textContent='Your request was declined by a group admin. You can return to the group link and submit another request.';
-      $('groupJoinPendingError').textContent='Request declined.';
-    }else{
-      $('groupJoinPendingText').textContent='Your request is still waiting for a group admin to review it.';
-      $('groupJoinPendingError').textContent='Still pending. Check again in a little while.';
-    }
-  }catch(e){$('groupJoinPendingError').textContent=e.message||String(e);}
-}
-$('groupJoinCheckStatus').onclick=checkGroupJoinStatus;
-$('groupJoinCancel').onclick=()=>{
-  pendingConsentOrg=null;selectedOrg=null;selectedRole=null;window.__requestedOrgSlug='';
-  history.pushState({},'','/');document.body.classList.remove('org-mode');
-  $('groupJoinPendingCard').hidden=true;$('groupHome').hidden=false;$('groupDashboard').hidden=true;
-  refreshOrgSession().catch(e=>orgError('orgAuthError',e));
-};
-$('groupConsentCancel').onclick=()=>{pendingConsentOrg=null;selectedOrg=null;selectedRole=null;window.__requestedOrgSlug='';history.pushState({},'','/');document.body.classList.remove('org-mode');$('groupConsentCard').hidden=true;$('groupHome').hidden=false;$('groupDashboard').hidden=true;refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
+$('groupConsentCancel').onclick=()=>{pendingConsentOrg=null;pendingConsentIsExistingMember=false;selectedOrg=null;selectedRole=null;window.__requestedOrgSlug='';window.__joinInviteCode='';history.pushState({},'','/');document.body.classList.remove('org-mode');$('groupConsentCard').hidden=true;$('groupAccessRequiredCard').hidden=true;$('groupHome').hidden=false;$('groupDashboard').hidden=true;refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
+$('groupAccessHome').onclick=()=>{pendingConsentOrg=null;selectedOrg=null;selectedRole=null;window.__requestedOrgSlug='';window.__joinInviteCode='';history.pushState({},'','/');document.body.classList.remove('org-mode');$('groupAccessRequiredCard').hidden=true;$('groupHome').hidden=false;$('groupDashboard').hidden=true;refreshOrgSession().catch(e=>orgError('orgAuthError',e));};
 async function loadOrganizations(){
   const {data:memberships,error}=await sb.from('organization_members').select('organization_id,role').eq('user_id',orgUser.id);if(error)throw error;
   const ids=(memberships||[]).map(m=>m.organization_id).filter(Boolean);
@@ -1223,9 +1186,9 @@ async function loadOrganizations(){
   for(const m of memberships||[]){const o=byId.get(m.organization_id);if(!o)continue;const card=document.createElement('button');card.type='button';card.className='card';const title=document.createElement('b');title.textContent=o.name;const sub=document.createElement('div');sub.className='dim';sub.textContent=`${location.origin}/${o.slug} · ${m.role}`;card.append(title,sub);card.onclick=()=>{window.__requestedOrgSlug=o.slug;history.pushState({},'',`/${encodeURIComponent(o.slug)}`);openOrganization(o,m.role).catch(e=>alert(e.message));};box.append(card);}
 }
 async function openOrganization(org,role){
-  if(role==='member'){const {data:consented,error:consentError}=await sb.rpc('get_my_group_consent',{p_group_id:org.id});if(consentError)throw consentError;if(!consented){showGroupConsent(org);return;}}
+  if(role==='member'){const {data:consented,error:consentError}=await sb.rpc('get_my_group_consent',{p_group_id:org.id});if(consentError)throw consentError;if(!consented){showGroupConsent(org,true);return;}}
   if(detectedDeviceCode&&detectedDeviceSecret&&orgUser){const {error:regError}=await sb.rpc('register_my_device',{p_device_name:deviceLabel(),p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(regError)throw regError;const {error:attachError}=await sb.rpc('attach_my_device_to_group',{p_group_id:org.id,p_connection_code:detectedDeviceCode});if(attachError)throw attachError;detectedDeviceRegisteredFor=orgUser.id+':'+detectedDeviceCode;updateDetectedDeviceCard();}
-  pendingConsentOrg=null;$('groupConsentCard').hidden=true;
+  pendingConsentOrg=null;pendingConsentIsExistingMember=false;$('groupConsentCard').hidden=true;$('groupAccessRequiredCard').hidden=true;
   selectedOrg=org;selectedRole=role;$('groupAddPanel').hidden=true;$('groupHome').hidden=true;$('groupDashboard').hidden=false;$('orgHeaderName').textContent=org.name;$('orgDetailsTitle').textContent=org.name;$('orgDetailsRole').textContent=`${location.origin}/${org.slug} · ${role}`;$('groupAddOpen').hidden=role!=='admin';$('groupJoinLink').hidden=role!=='admin';$('groupHistoryCard').hidden=role!=='admin';
   history.replaceState({},'',`/${encodeURIComponent(org.slug)}`);document.body.classList.add('org-mode');
   const {data:memberRows,error:merr}=await sb.from('organization_members').select('user_id,role').eq('organization_id',org.id);if(merr)throw merr;
@@ -1262,29 +1225,6 @@ async function openOrganization(org,role){
   updateDetectedDeviceCard();
 }
 function usernameForAdmin(){return orgUser?.user_metadata?.username||orgUser?.email?.split('@')[0]||'Group admin';}
-async function loadGroupJoinRequests(org){
-  const card=$('groupJoinRequestsCard');card.hidden=selectedRole!=='admin';
-  if(selectedRole!=='admin')return;
-  const {data:requests,error}=await sb.from('era_group_slug_join_requests').select('id,requested_by,created_at').eq('group_id',org.id).eq('status','pending').order('created_at',{ascending:true});
-  if(error){$('groupJoinRequestsList').textContent='Join requests are unavailable: '+error.message;return;}
-  const ids=(requests||[]).map(r=>r.requested_by).filter(Boolean);
-  let profiles=[];
-  if(ids.length){const {data,error:pe}=await sb.from('profiles').select('id,username').in('id',ids);if(pe)throw pe;profiles=data||[];}
-  const names=new Map(profiles.map(p=>[p.id,p.username||'New member']));
-  const box=$('groupJoinRequestsList');box.innerHTML='';
-  $('groupJoinRequestsCount').textContent=`${requests?.length||0} pending`;
-  $('groupJoinRequestsEmpty').hidden=!!requests?.length;
-  for(const req of requests||[]){
-    const row=document.createElement('div');row.className='history-row';
-    const info=document.createElement('span');info.textContent=`${names.get(req.requested_by)||'User'} · Requested ${new Date(req.created_at).toLocaleString()}`;
-    const actions=document.createElement('div');actions.className='row';actions.style.marginTop='8px';
-    const approve=document.createElement('button');approve.className='primary';approve.textContent='Approve';
-    const decline=document.createElement('button');decline.textContent='Decline';
-    approve.onclick=async()=>{approve.disabled=decline.disabled=true;try{const {error}=await sb.rpc('review_group_slug_join_request',{p_request_id:req.id,p_approve:true});if(error)throw error;await openOrganization(org,'admin');}catch(e){alert(e.message);approve.disabled=decline.disabled=false;}};
-    decline.onclick=async()=>{approve.disabled=decline.disabled=true;try{const {error}=await sb.rpc('review_group_slug_join_request',{p_request_id:req.id,p_approve:false});if(error)throw error;await loadGroupJoinRequests(org);}catch(e){alert(e.message);approve.disabled=decline.disabled=false;}};
-    actions.append(approve,decline);row.append(info,actions);box.append(row);
-  }
-}
 async function loadGroupHistory(org,members,devices){
   const {data,error}=await sb.from('era_group_connection_history').select('id,actor_id,target_user_id,device_id,started_at,ended_at,connection_mode').eq('group_id',org.id).order('started_at',{ascending:false}).limit(100);if(error){$('groupHistoryList').textContent='Connection history is unavailable: '+error.message;return;}
   const box=$('groupHistoryList');box.innerHTML='';$('groupHistoryEmpty').hidden=!!data?.length;
