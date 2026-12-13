@@ -20,3 +20,6 @@ A live Supabase deployment and a real two-device connection test have not been p
 Version 3.9.9: run the NEW final SQL section in supabase-migration.sql to enable admin-generated join links. Deploy the cloudflare folder and reload the extension from the extension folder. Admins can use Copy join link in a group dashboard. Links expire after 30 days.
 
 Legal pages added: /privacy and /terms. Deploy the entire cloudflare/ folder so privacy.html, terms.html, and _redirects are included.
+
+
+Multi-group and account deletion update: run the full cloudflare/supabase-migration.sql file in Supabase SQL Editor, then deploy the updated cloudflare/ folder to Cloudflare Pages. Existing single-group device assignments are copied into organization_devices automatically by the migration.
