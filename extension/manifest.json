@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Easy Remote Access",
-  "version": "3.9.3",
+  "version": "3.9.4",
   "description": "Remote browser access with consent-based group membership and admin connections.",
   "minimum_chrome_version": "127",
   "action": {
