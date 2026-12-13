@@ -41,7 +41,8 @@
         "https://easy-remote-access.pages.dev/*"
       ],
       "js": [
-        "group-detector.js"
+        "group-detector.js",
+        "install-bridge.js"
       ],
       "run_at": "document_start"
     }
