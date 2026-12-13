@@ -55,6 +55,11 @@
         <button id="saveConnectionPassword" style="width:100%;margin-top:7px">Save password</button>
         <small id="passwordStatus" style="margin-top:5px">A custom password is required before enabling password connections.</small>
       </div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
+      <label for="extensionInstallUrl" style="display:block;font-weight:600;margin:8px 0 4px">Extension installation URL</label>
+      <input id="extensionInstallUrl" type="url" placeholder="Paste the published extension link" style="box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text)">
+      <button id="saveExtensionInstallUrl" style="width:100%;margin-top:7px">Save installation link</button>
+      <small id="extensionInstallUrlStatus" style="margin-top:5px">Add the public install link after the extension is published. The website will show it to visitors.</small>
       <small id="connectionModeNote" style="margin:4px 0 10px">New visitors must be approved before connecting.</small>
       <label class="opt"><input type="checkbox" id="notifyConnections" checked>
         <span>Desktop alerts for connection requests<small>Show a Chrome notification when someone asks to connect.</small></span></label>
