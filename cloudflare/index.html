@@ -387,7 +387,7 @@ async function loadPublishedInstallUrl() {
     const response=await fetch(ERA_INSTALL_SHEET,{cache:'no-store'});
     if(!response.ok)throw new Error('Install sheet unavailable');
     const url=validInstallUrl(firstCsvCell(await response.text()));
-    if(url){setInstallLink(url,eraExtensionDetected);return;}
+    if(url){if(eraExtensionDetected&&eraInstallUrl)return;setInstallLink(url,eraExtensionDetected);return;}
   } catch {}
   if(!eraExtensionDetected)setInstallLink('',false);
 }
