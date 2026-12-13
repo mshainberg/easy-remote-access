@@ -97,10 +97,11 @@ async function onRequest(m) {
   const st = await chrome.storage.session.get(['active', 'pending', 'ready', 'auth']);
   if (st.active) return publish(`X:${m.vid}:busy`);
   const prefs = await chrome.storage.local.get(['connectionMode','pwSalt']);
-  // Password access is available only after the owner starts tab sharing.
+  // Password mode is always available: authenticate first, then start a one-viewer
+  // host session automatically if persistent tab sharing is not already running.
   // Group-admin requests use their separate approval path and are not affected.
   if (prefs.connectionMode === 'password') {
-    if (!st.ready || !prefs.pwSalt) return publish(`X:${m.vid}:notsharing`);
+    if (!prefs.pwSalt) return publish(`X:${m.vid}:notsharing`);
     return challenge(m.vid, st, prefs.pwSalt);
   }
   if (st.pending && Date.now() - st.pending.ts < PENDING_MS) return publish(`X:${m.vid}:busy`);
@@ -282,7 +283,12 @@ async function onAuth(m) {
   if (st.hostTabId != null) {
     try { ok = !!((await chrome.tabs.sendMessage(st.hostTabId, { type: 'serve', vid: m.vid })) || {}).ok; } catch {}
   }
-  if (!ok) { await chrome.storage.session.remove(['ready', 'hostTabId']); await publish(`X:${m.vid}:notsharing`); }
+  if (!ok) {
+    await chrome.storage.session.remove(['ready', 'hostTabId']);
+    // No persistent sharing session is needed in password mode. Start a temporary
+    // host tab for this authenticated viewer, using the owner's currently active tab.
+    await beginJob(m.vid, false);
+  }
 }
 
 async function syncGroupConsents(groups) {
