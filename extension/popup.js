@@ -29,8 +29,8 @@ async function render(syncPreferences = false) {
   }
   if (ses.groupPage && Date.now()-ses.groupPage.ts < 3600000) { $('groupPageNotice').hidden=false; $('groupPageNotice').textContent=ses.groupPage.slug==='home'?'Easy Remote Access page detected. Open a group link or create/sign in to your account.':`Group page detected: /${ses.groupPage.slug}.`; } else $('groupPageNotice').hidden=true;
   const prefs=await chrome.storage.local.get(['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwCustom']);
-  if(syncPreferences) { $('connectionMode').value=prefs.connectionMode==='password'?'password':'approval'; $('passwordSettings').hidden=prefs.connectionMode!=='password'; $('startPasswordSharing').hidden=prefs.connectionMode!=='password'; $('passwordStatus').textContent=prefs.pwCustom?'Custom connection password saved.':'A custom password is required before enabling password connections.'; }
-  $('connectionModeNote').textContent=prefs.connectionMode==='password'?'Password mode is active. Start password-protected sharing before visitors can connect.':'New visitors must be approved before connecting.';
+  if(syncPreferences) { $('connectionMode').value=prefs.connectionMode==='password'?'password':'approval'; $('passwordSettings').hidden=prefs.connectionMode!=='password';  $('passwordStatus').textContent=prefs.pwCustom?'Custom connection password saved.':'A custom password is required before enabling password connections.'; }
+  $('connectionModeNote').textContent=prefs.connectionMode==='password'?'Visitors can connect any time with the saved password. Sharing starts automatically after authentication.':'New visitors must be approved before connecting.';
   if(syncPreferences) {
     $('notifyConnections').checked=prefs.notifyConnections!==false;
     $('notifyGroups').checked=prefs.notifyGroups!==false;
@@ -111,9 +111,9 @@ $('connectionMode').addEventListener('change', async () => {
     if(!prefs.pwCustom){$('passwordStatus').textContent='Set and save a custom password before password mode can be enabled.';return;}
   }
   const result=await chrome.runtime.sendMessage({type:'setConnectionMode',mode});
-  if(!result?.ok){$('err').textContent=result?.error||'Could not change connection method.';$('connectionMode').value='approval';$('passwordSettings').hidden=true;$('startPasswordSharing').hidden=true;return;}
-  $('err').textContent='';$('passwordSettings').hidden=mode!=='password';$('startPasswordSharing').hidden=mode!=='password';
-  $('connectionModeNote').textContent=mode==='password'?'Password mode is active. Start password-protected sharing before visitors can connect.':'New visitors must be approved before connecting.';
+  if(!result?.ok){$('err').textContent=result?.error||'Could not change connection method.';$('connectionMode').value='approval';$('passwordSettings').hidden=true;return;}
+  $('err').textContent='';$('passwordSettings').hidden=mode!=='password';
+  $('connectionModeNote').textContent=mode==='password'?'Visitors can connect any time with the saved password. Sharing starts automatically after authentication.':'New visitors must be approved before connecting.';
 });
 $('saveConnectionPassword').addEventListener('click',async()=>{
   const result=await chrome.runtime.sendMessage({type:'saveConnectionPassword',password:$('connectionPassword').value});
@@ -122,14 +122,8 @@ $('saveConnectionPassword').addEventListener('click',async()=>{
   if($('connectionMode').value==='password'){
     const modeResult=await chrome.runtime.sendMessage({type:'setConnectionMode',mode:'password'});
     if(!modeResult?.ok){$('passwordStatus').textContent=modeResult?.error||'Password saved, but password mode could not be enabled.';return;}
-    $('startPasswordSharing').hidden=false;
-    $('connectionModeNote').textContent='Password mode is active. Start password-protected sharing before visitors can connect.';
+    $('connectionModeNote').textContent='Visitors can connect any time with the saved password. Sharing starts automatically after authentication.';
   }
-});
-$('startPasswordSharing').addEventListener('click',async()=>{
-  const prefs=await chrome.storage.local.get(['connectionMode','pwCustom']);
-  if(prefs.connectionMode!=='password'||!prefs.pwCustom){$('err').textContent='Choose password mode and save a custom password first.';return;}
-  await start(true);
 });
 
 /* ---- request / share ---- */
