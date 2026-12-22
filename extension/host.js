@@ -259,7 +259,9 @@ async function startCapture() {
   await startScreencast();
   try { await refreshViewport(); } catch {}
   cv.hidden = false;
-  await waitForFirstFrame(3500);
+  // Do not block connection setup on the first JPEG frame. The WebRTC offer can
+  // negotiate while Chrome delivers the first screencast frame in the background.
+  // This also makes tab switching feel much faster on slower devices.
 }
 async function stopCapture() {
   if (attached && screencasting) { try { await dbg('Page.stopScreencast'); } catch {} }
