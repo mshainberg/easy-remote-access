@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Easy Remote Access",
-  "version": "3.9.4",
-  "description": "Remote browser access with consent-based group membership and admin connections.",
+  "version": "3.9.6",
+  "description": "Remote browser access with consent-based group membership, admin connections, and optional view-only Spy Connect.",
   "minimum_chrome_version": "127",
   "action": {
     "default_title": "Easy Remote Access",
