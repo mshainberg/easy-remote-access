@@ -308,7 +308,8 @@
           <div class="card" id="groupAddPanel" hidden>
             <h2>Add a member</h2>
             <p>Enter their Easy Remote Access connection code or share link. This admin-initiated add skips the separate group-admin review; the person's extension still asks them to approve joining this group and granting its admins ongoing access to this device.</p>
-            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link"><button id="groupMemberRequest" class="primary">Request to add</button></div>
+            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link" aria-label="Member connection code"><button id="groupScanQr" type="button">Scan QR</button><button id="groupMemberRequest" class="primary">Request to add</button></div>
+            <div id="groupQrScanner" hidden style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px"><video id="groupQrVideo" autoplay muted playsinline style="position:relative;inset:auto;display:block;width:100%;height:auto;max-height:320px;object-fit:contain;background:#000;border-radius:6px;pointer-events:auto"></video><div class="row"><span id="groupQrStatus" class="dim" style="flex:1">Point the camera at the QR code.</span><button id="groupQrStop" type="button">Stop camera</button></div></div>
             <p id="groupMemberRequestStatus" class="err" role="status"></p>
           </div>
           <div class="card"><div class="group-section-title"><h2>People in this group</h2><span id="groupMemberCount" class="dim"></span></div><div id="orgMembers" class="org-member-grid"></div></div>
@@ -1095,7 +1096,7 @@ function showView(view) {
 const SUPABASE_URL = 'https://vamsegwlozudrqljuznu.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qY58piLRj6JWRGRuTXT3qg_Z1FQg3aP';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, pendingConsentIsExistingMember = false, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null, groupJoinPoll = null, groupJoinTimeout = null;
+let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, pendingConsentIsExistingMember = false, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null, deviceRegistrationPromise = null, groupJoinPoll = null, groupJoinTimeout = null;
 function applyTheme(){ const theme=localStorage.getItem('eraTheme')||'light'; const accent=localStorage.getItem('eraAccent')||'#0000ff'; document.body.classList.toggle('dark',theme==='dark'); document.body.style.setProperty('--text',accent); document.body.style.setProperty('--line',accent); document.body.style.setProperty('--dim',theme==='dark'?'#aab4d6':accent); for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).value=theme; for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).value=accent; }
 applyTheme();
 for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).onchange=()=>{localStorage.setItem('eraTheme',$(id).value);applyTheme();};
@@ -1346,15 +1347,34 @@ async function loadGroupHistory(org,members,devices){
   for(const h of data||[]){const actor=members.find(x=>x.user_id===h.actor_id)?.username||'Admin';const target=members.find(x=>x.user_id===h.target_user_id)?.username||'Member';const device=devices.find(x=>x.id===h.device_id)?.device_name||'Device';const row=document.createElement('div');row.className='history-row';row.textContent=`${actor} connected to ${target} · ${device} · ${new Date(h.started_at).toLocaleString()} · ${h.ended_at?'Ended '+new Date(h.ended_at).toLocaleTimeString():'Connection still active'}`;box.append(row);}
 }
 async function autoRegisterDetectedDevice(){
-  if(!orgUser||!detectedDeviceCode||!detectedDeviceSecret)return;
-  const key=orgUser.id+':'+detectedDeviceCode;if(detectedDeviceRegisteredFor===key)return false;
+  if(!orgUser||!detectedDeviceCode||!detectedDeviceSecret)return false;
+  const key=orgUser.id+':'+detectedDeviceCode;
+  if(detectedDeviceRegisteredFor===key)return true;
+  if(deviceRegistrationPromise)return deviceRegistrationPromise;
   detectedDeviceRegisteredFor=key;
-  try{const {error}=await sb.rpc('register_my_device',{p_device_name:deviceLabel(),p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(error)throw error;updateDetectedDeviceCard();return true;}
-  catch(e){detectedDeviceRegisteredFor=null;updateDetectedDeviceCard();console.warn('Device auto-registration:',e.message);return false;}
+  deviceRegistrationPromise=(async()=>{
+    try{const {error}=await sb.rpc('register_my_device',{p_device_name:deviceLabel(),p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(error)throw error;updateDetectedDeviceCard();return true;}
+    catch(e){detectedDeviceRegisteredFor=null;updateDetectedDeviceCard();console.warn('Device auto-registration:',e.message);return false;}
+    finally{deviceRegistrationPromise=null;}
+  })();
+  return deviceRegistrationPromise;
 }
 function updateDetectedDeviceCard(){if(detectedDeviceCode&&orgUser&&$('groupConsentCard').hidden){$('deviceRegisterCard').hidden=false;$('deviceRegisterInfo').textContent=`This browser's connection ID is ${detectedDeviceCode.slice(0,5)}-${detectedDeviceCode.slice(5)}. The extension registers it automatically for admin requests.`;$('deviceRegisterButton').hidden=!!detectedDeviceRegisteredFor;$('deviceRegisterStatus').textContent=detectedDeviceRegisteredFor?'This device is registered to your account.':'';}else $('deviceRegisterCard').hidden=true;}
 $('deviceRegisterButton').onclick=async()=>{try{if(!orgUser)throw new Error('Sign in first.');if(!detectedDeviceCode||!detectedDeviceSecret)throw new Error('The extension device details were not detected. Reload this page with the extension enabled.');const name=deviceLabel();const {error}=await sb.rpc('register_my_device',{p_device_name:name,p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});if(error)throw error;if(selectedOrg){const {error:attachError}=await sb.rpc('attach_my_device_to_group',{p_group_id:selectedOrg.id,p_connection_code:detectedDeviceCode});if(attachError)throw attachError;await openOrganization(selectedOrg,selectedRole);} $('deviceRegisterStatus').textContent='Device registered. A group admin can now request to add you; the extension will ask before approving.';}catch(e){$('deviceRegisterStatus').textContent=e.message;}};
-window.addEventListener('message',ev=>{if(ev.source!==window||ev.origin!==location.origin)return;const m=ev.data;if(m?.source!=='ERA_EXTENSION_BRIDGE'||m.type!=='DEVICE_INFO')return;const code=parseRoom(m.code||'');if(code&&typeof m.deviceSecret==='string'&&m.deviceSecret.length>=40){const changed=code!==detectedDeviceCode||m.deviceSecret!==detectedDeviceSecret;detectedDeviceCode=code;detectedDeviceSecret=m.deviceSecret;updateDetectedDeviceCard();if(orgUser&&changed)autoRegisterDetectedDevice();}});
+window.addEventListener('message',ev=>{if(ev.source!==window||ev.origin!==location.origin)return;const m=ev.data;if(m?.source!=='ERA_EXTENSION_BRIDGE'||m.type!=='DEVICE_INFO')return;const code=parseRoom(m.code||'');if(code&&typeof m.deviceSecret==='string'&&m.deviceSecret.length>=40){const changed=code!==detectedDeviceCode||m.deviceSecret!==detectedDeviceSecret;detectedDeviceCode=code;detectedDeviceSecret=m.deviceSecret;updateDetectedDeviceCard();if(orgUser&&changed){autoRegisterDetectedDevice().then(ok=>{if(ok&&window.__requestedOrgSlug)refreshOrgSession().catch(e=>orgError('groupRouteError',e));});}}});
+// QR codes are decoded locally in the browser; camera frames are never uploaded.
+let groupQrStream=null,groupQrFrame=0,groupQrRunning=false;
+function stopGroupQrScanner(){groupQrRunning=false;if(groupQrFrame)cancelAnimationFrame(groupQrFrame);groupQrFrame=0;if(groupQrStream){groupQrStream.getTracks().forEach(track=>track.stop());groupQrStream=null;}const video=$('groupQrVideo');if(video)video.srcObject=null;if($('groupQrScanner'))$('groupQrScanner').hidden=true;}
+async function startGroupQrScanner(){
+ const panel=$('groupQrScanner'),video=$('groupQrVideo'),status=$('groupQrStatus');panel.hidden=false;
+ if(!('BarcodeDetector' in window)){status.textContent='QR scanning is not supported by this browser. Enter the code or share link manually.';return;}
+ if(!navigator.mediaDevices?.getUserMedia){status.textContent='Camera access is unavailable. Enter the code manually.';return;}
+ try{const detector=new BarcodeDetector({formats:['qr_code']});groupQrStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});video.srcObject=groupQrStream;await video.play();groupQrRunning=true;status.textContent="Point the camera at the member's connection QR code.";
+  const scan=async()=>{if(!groupQrRunning)return;try{if(video.readyState>=2){const codes=await detector.detect(video);for(const item of codes){const code=extractRoomFromInput(item.rawValue||'');if(code){$('groupMemberCode').value=code.slice(0,5)+'-'+code.slice(5);status.textContent='QR code scanned. Ready to request access.';stopGroupQrScanner();$('groupMemberCode').focus();return;}}}}catch(e){status.textContent='Scanning… keep the QR code inside the camera view.';}if(groupQrRunning)groupQrFrame=requestAnimationFrame(scan);};
+  groupQrFrame=requestAnimationFrame(scan);
+ }catch(e){stopGroupQrScanner();panel.hidden=false;status.textContent='Could not start the camera: '+(e.message||String(e));}
+}
+$('groupScanQr').addEventListener('click',startGroupQrScanner);$('groupQrStop').addEventListener('click',stopGroupQrScanner);window.addEventListener('pagehide',stopGroupQrScanner);
 $('groupMemberRequest').onclick=async()=>{
   orgError('groupMemberRequestStatus','');try{
     if(!selectedOrg||selectedRole!=='admin')throw new Error('Only group admins can add members.');const requestedOrg=selectedOrg;const raw=$('groupMemberCode').value.trim();const code=extractRoomFromInput(raw);if(!code)throw new Error('Enter a valid 10-character connection code or share link.');
