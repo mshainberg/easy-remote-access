@@ -8,13 +8,33 @@ async function rpc(name,args){const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/'+n
 async function credentials(){return chrome.storage.local.get(['code','deviceSecret','spyGroups']);}
 function status(s){$('status').textContent=s;}
 function normalUrl(u){return /^https?:\/\//i.test(u||'');}
-async function chooseTab(){const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});let t=tabs.find(x=>normalUrl(x.url));if(!t){const all=await chrome.tabs.query({});t=all.find(x=>normalUrl(x.url));}if(!t)throw new Error('Open a normal web page before an admin starts a Spy Connect session.');return t;}
-async function startCapture(){
- const t=await chooseTab();tabId=t.id;
+let hostPageTabId=null,lastContentTabId=null,switchingTab=false;
+async function chooseTab(){
+ const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+ let t=tabs.find(x=>normalUrl(x.url)&&x.id!==hostPageTabId);
+ if(!t&&lastContentTabId!=null)t=await chrome.tabs.get(lastContentTabId).catch(()=>null);
+ if(!t||!normalUrl(t.url))throw new Error('Switch to the browser tab you want to share, then retry.');
+ lastContentTabId=t.id;return t;
+}
+async function attachCaptureToTab(t){
+ if(!t||!normalUrl(t.url)||t.id===hostPageTabId)return false;
+ if(attached&&tabId===t.id)return true;
+ if(attached&&tabId!=null){
+  const oldId=tabId;
+  try{await chrome.debugger.sendCommand({tabId:oldId},'Page.stopScreencast');}catch{}
+  try{await chrome.debugger.detach({tabId:oldId});}catch{}
+ }
+ attached=false;tabId=t.id;
  await chrome.debugger.attach({tabId},'1.3');attached=true;
  await chrome.debugger.sendCommand({tabId},'Page.enable');
  await chrome.debugger.sendCommand({tabId},'Page.startScreencast',{format:'jpeg',quality:48,maxWidth:1280,maxHeight:800,everyNthFrame:1});
- canvas.hidden=false;stream=canvas.captureStream(15);track=stream.getVideoTracks()[0];track.contentHint='detail';
+ lastContentTabId=tabId;canvas.hidden=false;return true;
+}
+async function startCapture(){
+ hostPageTabId=(await chrome.tabs.getCurrent())?.id??null;
+ const t=await chooseTab();
+ await attachCaptureToTab(t);
+ stream=canvas.captureStream(15);track=stream.getVideoTracks()[0];track.contentHint='detail';
 }
 chrome.debugger.onEvent.addListener(async(src,method,params)=>{
  if(!attached||src.tabId!==tabId||method!=='Page.screencastFrame')return;
@@ -23,6 +43,23 @@ chrome.debugger.onEvent.addListener(async(src,method,params)=>{
  if(bmp.width>0&&bmp.height>0&&(canvas.width!==bmp.width||canvas.height!==bmp.height)){canvas.width=bmp.width;canvas.height=bmp.height;}
  ctx.drawImage(bmp,0,0);if(bitmap)bitmap.close();bitmap=bmp;
  }catch{}finally{try{await chrome.debugger.sendCommand({tabId},'Page.screencastFrameAck',{sessionId:params.sessionId});}catch{}}
+});
+
+// Follow the device owner's active browser tab during an approved viewing session.
+// The pinned extension host page itself is never captured.
+chrome.tabs.onActivated.addListener(async info=>{
+ if(!activeCall||switchingTab)return;
+ try{
+  const t=await chrome.tabs.get(info.tabId);
+  if(!normalUrl(t.url)||t.id===hostPageTabId)return;
+  switchingTab=true;
+  $('detail').textContent='Following the currently selected browser tab. View-only session.';
+  await attachCaptureToTab(t);
+ }catch(e){status('Could not switch shared tab: '+(e.message||String(e)));}finally{switchingTab=false;}
+});
+chrome.tabs.onUpdated.addListener(async(id,change,tab)=>{
+ if(!activeCall||id!==tabId||!change.url)return;
+ if(!normalUrl(change.url)){await stopCapture();}
 });
 async function stopCapture(){
  const wasActive=!!activeCall;
