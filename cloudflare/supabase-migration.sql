@@ -886,18 +886,20 @@ alter table public.era_group_spy_tickets enable row level security;
 revoke all on public.era_group_spy_permissions,public.era_group_spy_requests,public.era_group_spy_tickets from anon,authenticated;
 
 create or replace function public.create_group_spy_request(p_group_id uuid,p_device_id uuid)
-returns uuid language plpgsql security definer set search_path=public as $$
-declare v_id uuid; v_owner uuid; v_enabled boolean;
+returns uuid language plpgsql security definer set search_path=public as $
+declare v_id uuid; v_owner uuid;
 begin
  if auth.uid() is null then raise exception 'Sign in first'; end if;
  if not exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=auth.uid() and role='admin') then raise exception 'Only a group admin can request Admin Spy Connect'; end if;
  select d.owner_id into v_owner from public.devices d join public.organization_devices od on od.device_id=d.id and od.organization_id=p_group_id join public.organization_members m on m.organization_id=p_group_id and m.user_id=d.owner_id and m.role='member' where d.id=p_device_id;
  if v_owner is null then raise exception 'This device is not owned by a member of this group'; end if;
  if not exists(select 1 from public.era_device_secrets where device_id=p_device_id) then raise exception 'This extension is not registered for secure group requests yet'; end if;
- select enabled into v_enabled from public.era_group_spy_permissions where group_id=p_group_id and device_id=p_device_id;
- insert into public.era_group_spy_requests(group_id,device_id,admin_user_id,status,reviewed_at) values(p_group_id,p_device_id,auth.uid(),case when coalesce(v_enabled,false) then 'approved' else 'pending' end,case when coalesce(v_enabled,false) then now() else null end) returning id into v_id;
+ -- Every viewing session needs a fresh tabCapture stream ID. Ask the owner to
+ -- approve each session so the ID is generated and consumed immediately.
+ insert into public.era_group_spy_requests(group_id,device_id,admin_user_id,status,reviewed_at)
+ values(p_group_id,p_device_id,auth.uid(),'pending',null) returning id into v_id;
  return v_id;
-end; $$;
+end; $;
 
 create or replace function public.poll_device_spy_requests(p_connection_code text,p_device_secret text)
 returns jsonb language plpgsql security definer set search_path=public as $$
