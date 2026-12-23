@@ -22,17 +22,17 @@ async function startCapture(initialStreamId,initialTabId){
  await captureTab(initialTabId,initialStreamId);
 }
 chrome.tabs.onActivated.addListener(async info=>{
- if(!activeCall||switchingTab)return;
- try{const t=await chrome.tabs.get(info.tabId);if(!/^https?:\/\//i.test(t.url||'')||t.id===hostPageTabId)return;
- switchingTab=true;$('detail').textContent='Following the currently selected browser tab. View-only session.';await captureTab(t.id);
- }catch(e){status('Could not switch captured tab: '+(e.message||String(e)));}finally{switchingTab=false;}
+ if(!stream||info.tabId===hostPageTabId)return;
+ try{const t=await chrome.tabs.get(info.tabId);if(!/^https?:\/\//i.test(t.url||''))return;
+ $('detail').textContent='Viewing the website tab selected when Spy Connect was approved. To share a different tab, stop this session and approve again with that tab selected.';
+ }catch{}
 });
 chrome.tabs.onUpdated.addListener(async(id,change)=>{
  if(!activeCall||id!==tabId||!change.url)return;
  if(!/^https?:\/\//i.test(change.url||''))status('This page cannot be captured. Switch to a regular website tab.');
 });
 async function stopCapture(){
- const wasActive=!!activeCall;
+ const wasActive=!!activeCall||!!stream;
  if(activeCall){try{activeCall.close();}catch{}activeCall=null;}
  if(stream){for(const t of stream.getTracks())try{t.stop();}catch{}stream=null;}
  tabId=null;video.srcObject=null;video.hidden=true;$('livePill').hidden=true;$('stop').disabled=true;$('activeNotice').innerHTML='<strong>Spy Connect is enabled for this group.</strong>';$('active').hidden=false;activeGroup=null;status('Enabled · waiting for an authorized admin');if(wasActive)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});
@@ -46,9 +46,7 @@ async function acceptCall(call){
  let valid;try{valid=await rpc('consume_group_spy_ticket',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_ticket:ticket});}catch(e){$('peerStatus').textContent='Permission check failed: '+(e.message||String(e));call.close();return;}
  if(valid!==true){$('peerStatus').textContent='Rejected: the one-time ticket is expired, revoked, or belongs to another device.';call.close();return;}
  try{
-  const params=new URLSearchParams(location.search);
   activeCall=call;activeGroup=String(meta.groupId||'');
-  await startCapture(params.get('streamId'),params.get('tabId'));
   const track=stream?.getVideoTracks?.()[0];
   if(!track||track.readyState!=='live')throw new Error('Tab capture returned no live video track.');
   call.answer(stream);
@@ -75,11 +73,12 @@ async function startPeer(){
  {urls:'stun:stun.l.google.com:19302'},
  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
 ]}});
- peer.on('open',async id=>{ $('peerStatus').textContent='PeerJS listener online.';status('Enabled · waiting for an authorized admin');await publishPeer(id); });
+ peer.on('open',async id=>{ $('peerStatus').textContent='PeerJS listener online.';status(stream?'Capture ready · waiting for admin':'Enabled · waiting for an authorized admin');await publishPeer(id); });
  peer.on('call',call=>{ $('peerStatus').textContent='PeerJS call received.';acceptCall(call);});
  peer.on('disconnected',()=>{ $('peerStatus').textContent='Reconnecting to PeerJS…';try{peer.reconnect();}catch{}});
  peer.on('error',e=>{ $('peerStatus').textContent='PeerJS: '+(e.type||e.message||'connection error'); });
 }
+setInterval(()=>{if(peer?.open)publishPeer(peer.id).catch(()=>{});},3000);
 async function refreshGroups(){
  const st=await credentials();const groups=st.spyGroups||{};
  if(activeGroup&&!groups[activeGroup])await stopCapture();
@@ -90,6 +89,18 @@ $('stop').onclick=()=>stopCapture();
 $('back').onclick=async()=>{await stopCapture();if(lastContentTabId!=null)chrome.tabs.update(lastContentTabId,{active:true}).catch(()=>{});};
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==='spy-refresh')refreshGroups();if(m?.type==='stopSpySession')stopCapture();});
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.spyGroups)refreshGroups();});
-window.addEventListener('beforeunload',()=>{if(activeCall)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});try{if(peer)peer.destroy();}catch{}});
+window.addEventListener('beforeunload',()=>{if(activeCall||stream)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});try{if(peer)peer.destroy();}catch{}});
 
-(async()=>{await refreshGroups();if(Object.keys((await credentials()).spyGroups||{}).length)status('Enabled · waiting for an authorized admin');})();
+(async()=>{
+ const params=new URLSearchParams(location.search);
+ if(params.get('streamId')&&params.get('tabId')){
+  try{
+   await startCapture(params.get('tabId'),params.get('streamId'));
+   $('active').hidden=false;$('stop').disabled=false;
+   $('activeNotice').innerHTML='<strong>Capture is ready. Waiting for the authorized admin to connect.</strong>';
+   status('Capture ready · waiting for admin');
+  }catch(e){$('peerStatus').textContent='Could not start tab capture: '+(e.message||String(e));$('detail').textContent=e.message||String(e);}
+ }
+ await refreshGroups();
+ if(Object.keys((await credentials()).spyGroups||{}).length&&!activeCall)status(stream?'Capture ready · waiting for admin':'Enabled · waiting for an authorized admin');
+})();
