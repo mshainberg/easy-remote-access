@@ -23,13 +23,13 @@ async function startCapture(initialStreamId,initialTabId){
 }
 chrome.tabs.onActivated.addListener(async info=>{
  if(!activeCall||switchingTab)return;
- try{const t=await chrome.tabs.get(info.tabId);if(!/^https?:\\/\\//i.test(t.url||'')||t.id===hostPageTabId)return;
+ try{const t=await chrome.tabs.get(info.tabId);if(!/^https?:\/\//i.test(t.url||'')||t.id===hostPageTabId)return;
  switchingTab=true;$('detail').textContent='Following the currently selected browser tab. View-only session.';await captureTab(t.id);
  }catch(e){status('Could not switch captured tab: '+(e.message||String(e)));}finally{switchingTab=false;}
 });
 chrome.tabs.onUpdated.addListener(async(id,change)=>{
  if(!activeCall||id!==tabId||!change.url)return;
- if(!/^https?:\\/\\//i.test(change.url||''))status('This page cannot be captured. Switch to a regular website tab.');
+ if(!/^https?:\/\//i.test(change.url||''))status('This page cannot be captured. Switch to a regular website tab.');
 });
 async function stopCapture(){
  const wasActive=!!activeCall;
