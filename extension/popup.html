@@ -75,6 +75,19 @@
       <div id="adminList" class="stack" style="margin:8px 0"></div>
       <small id="adminEmpty">No group access has been approved yet.</small>
     </details>
+    <details id="spyDetails">
+      <summary>Admin Spy Connect</summary>
+      <small style="display:block;margin:7px 0">View-only admin access is separate from normal group connections. It is enabled only after you approve a request here, and you can revoke it at any time.</small>
+      <div id="spyPermissionList" class="stack" style="margin:8px 0"></div>
+      <small id="spyPermissionEmpty">No group has Spy Connect permission on this device.</small>
+    </details>
+  </section>
+
+  <section id="spyRequest" hidden>
+    <p><b>Admin Spy Connect permission request</b></p>
+    <div class="who" id="spyWho"></div>
+    <small style="display:block;margin:0 0 12px">Approving allows admins in this group to start future view-only sessions on this device without asking again. Screen capture begins only when an authorized admin starts a session. No keyboard or mouse control is provided. A visible active-session notice appears, and you can revoke access at any time.</small>
+    <div class="row"><button id="spyAccept" class="primary">Approve view-only access</button><button id="spyDecline" class="danger">Decline</button></div>
   </section>
 
   <section id="groupJoinRequest" hidden>
