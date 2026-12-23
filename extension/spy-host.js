@@ -38,20 +38,30 @@ async function stopCapture(){
  tabId=null;video.srcObject=null;video.hidden=true;$('livePill').hidden=true;$('stop').disabled=true;$('activeNotice').innerHTML='<strong>Spy Connect is enabled for this group.</strong>';$('active').hidden=false;activeGroup=null;status('Enabled · waiting for an authorized admin');if(wasActive)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});
 }
 async function acceptCall(call){
- if(activeCall){call.close();return;}
+ if(activeCall){$('peerStatus').textContent='A Spy Connect session is already active.';call.close();return;}
  const meta=call.metadata||{},ticket=String(meta.ticket||'');
- if(!/^[a-f0-9]{64}$/i.test(ticket)){call.close();return;}
- const st=await credentials();if(!st.code||!st.deviceSecret){call.close();return;}
- const valid=await rpc('consume_group_spy_ticket',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_ticket:ticket}).catch(()=>false);
- if(valid!==true){call.close();return;}
+ $('peerStatus').textContent='Incoming authorized request. Checking permission…';
+ if(!/^[a-f0-9]{64}$/i.test(ticket)){$('peerStatus').textContent='Rejected: the one-time viewing ticket was missing or invalid.';call.close();return;}
+ const st=await credentials();if(!st.code||!st.deviceSecret){$('peerStatus').textContent='Rejected: this extension device is missing its connection credentials.';call.close();return;}
+ let valid;try{valid=await rpc('consume_group_spy_ticket',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_ticket:ticket});}catch(e){$('peerStatus').textContent='Permission check failed: '+(e.message||String(e));call.close();return;}
+ if(valid!==true){$('peerStatus').textContent='Rejected: the one-time ticket is expired, revoked, or belongs to another device.';call.close();return;}
  try{
-  const params=new URLSearchParams(location.search);await startCapture(params.get('streamId'),params.get('tabId'));activeCall=call;activeGroup=String(meta.groupId||'');
-  call.answer(stream);$('active').hidden=false;$('livePill').hidden=false;$('stop').disabled=false;$('activeNotice').innerHTML='<strong>Admin Spy Connect is active — this screen is being viewed.</strong>';status('ACTIVE · view-only session');
+  const params=new URLSearchParams(location.search);
+  activeCall=call;activeGroup=String(meta.groupId||'');
+  await startCapture(params.get('streamId'),params.get('tabId'));
+  const track=stream?.getVideoTracks?.()[0];
+  if(!track||track.readyState!=='live')throw new Error('Tab capture returned no live video track.');
+  call.answer(stream);
+  $('active').hidden=false;$('livePill').hidden=false;$('stop').disabled=false;
+  $('activeNotice').innerHTML='<strong>Admin Spy Connect is active — this screen is being viewed.</strong>';
+  status('ACTIVE · view-only session');
   $('detail').textContent='An authorized group admin is viewing the active browser tab. This is a view-only session.';
-  $('peerStatus').textContent='Secure PeerJS media connection established.';
+  $('peerStatus').textContent='Video track active. Establishing secure media connection…';
+  track.onended=()=>{$('peerStatus').textContent='The captured tab stopped sharing. Select a regular website tab to resume.';};
   chrome.runtime.sendMessage({type:'spySessionStarted',groupName:String(meta.groupName||'your group')}).catch(()=>{});
-  call.on('close',()=>stopCapture());call.on('error',()=>stopCapture());
- }catch(e){call.close();await stopCapture();$('detail').textContent=e.message||String(e);}
+  call.on('stream',()=>{$('peerStatus').textContent='Secure PeerJS media connection established.';});
+  call.on('close',()=>stopCapture());call.on('error',e=>{$('peerStatus').textContent='PeerJS call error: '+(e.message||'unknown error');stopCapture();});
+ }catch(e){call.close();await stopCapture();$('detail').textContent=e.message||String(e);$('peerStatus').textContent='Spy Connect failed: '+(e.message||String(e));}
 }
 async function publishPeer(id){
  const st=await credentials();for(const groupId of Object.keys(st.spyGroups||{})){
@@ -66,7 +76,7 @@ async function startPeer(){
  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
 ]}});
  peer.on('open',async id=>{ $('peerStatus').textContent='PeerJS listener online.';status('Enabled · waiting for an authorized admin');await publishPeer(id); });
- peer.on('call',call=>acceptCall(call));
+ peer.on('call',call=>{ $('peerStatus').textContent='PeerJS call received.';acceptCall(call);});
  peer.on('disconnected',()=>{ $('peerStatus').textContent='Reconnecting to PeerJS…';try{peer.reconnect();}catch{}});
  peer.on('error',e=>{ $('peerStatus').textContent='PeerJS: '+(e.type||e.message||'connection error'); });
 }
