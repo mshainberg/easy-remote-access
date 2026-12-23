@@ -201,7 +201,7 @@
   <span id="stats" class="dim"></span>
   <span class="grow"></span>
   <button id="fs" hidden>⛶ Fullscreen</button>
-  <button id="disc" hidden title="Exit this connection">Exit connection</button>
+  <button id="disc" hidden title="Back from this connection">← Back</button>
   <button id="orgToggle" class="primary" title="Groups">Create a group</button>
   <div class="org-menu"><button id="globalSettingsBtn" aria-expanded="false" title="Page settings">⚙</button><div id="globalSettingsMenu" class="org-menu-panel" hidden><b>Appearance</b><label>Theme <select id="globalThemeSelect"><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Accent color <input id="globalAccentColor" type="color" value="#0000ff"></label></div></div>
 </header>
@@ -1316,7 +1316,7 @@ async function startAdminSpyView(peerId,ticket,groupName,groupId){
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#050b18f5;color:white;display:flex;flex-direction:column;padding:18px;gap:12px;font:14px system-ui,sans-serif';
  const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px';
  const title=document.createElement('strong');title.textContent='Admin Spy Connect · '+groupName+' · View only';
- const close=document.createElement('button');close.textContent='End viewing';close.style.cssText='background:#0000ff;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer';head.append(title,close);
+ const close=document.createElement('button');close.textContent='← Back';close.title='Stop Spy Connect and return to the group dashboard';close.style.cssText='background:#0000ff;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer';head.append(title,close);
  const note=document.createElement('div');note.textContent='Connecting to the opted-in device. This session is view-only; no keyboard or mouse control is available.';
  const video=document.createElement('video');video.autoplay=true;video.playsInline=true;video.style.cssText='width:100%;height:calc(100vh - 110px);object-fit:contain;background:#000;border-radius:9px';
  overlay.append(head,note,video);document.body.append(overlay);
