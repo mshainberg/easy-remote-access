@@ -5,6 +5,7 @@ let chan = null;
 let pollBusy = false;
 const seenGroupRequests = new Map();
 const seenAdminRequests = new Map();
+const seenSpyRequests = new Map();
 const SUPABASE_URL = 'https://vamsegwlozudrqljuznu.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qY58piLRj6JWRGRuTXT3qg_Z1FQg3aP';
 
@@ -45,6 +46,20 @@ async function pollRequests() {
     if (!response.ok) return;
     const data = await response.json();
     try { await chrome.runtime.sendMessage({type:'groupConsents',groups:data?.approved_groups||[]}); } catch {}
+    // Separate device-secret poll for the opt-in, view-only Admin Spy Connect feature.
+    const spyResponse=await fetch(`${SUPABASE_URL}/rest/v1/rpc/poll_device_spy_requests`,{
+      method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_connection_code:st.code,p_device_secret:st.deviceSecret})
+    });
+    if(spyResponse.ok){
+      const spyRequests=await spyResponse.json(),spyNow=Date.now();
+      for(const req of spyRequests||[]){
+        const id=req.request_id;if(!id||spyNow-(seenSpyRequests.get(id)||0)<30000)continue;
+        seenSpyRequests.set(id,spyNow);
+        chrome.runtime.sendMessage({type:'spyRequest',request:{request_id:id,group_id:req.group_id,group_name:req.group_name,group_slug:req.group_slug,admin_name:req.admin_name}}).catch(()=>{});
+      }
+      for(const [id,ts] of seenSpyRequests)if(spyNow-ts>900000)seenSpyRequests.delete(id);
+    }
     const now = Date.now();
     for (const req of data?.group_joins || []) {
       const id = req.request_id;
