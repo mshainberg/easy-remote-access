@@ -342,6 +342,7 @@
 <button id="fsMenu" hidden aria-label="Show or hide controls">☰</button>
 <textarea id="kbd" aria-hidden="true" tabindex="-1" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
@@ -1272,7 +1273,13 @@ async function openOrganization(org,role){
     card.append(head);
     if(!owned.length){const no=document.createElement('div');no.className='dim';no.textContent='No registered device yet. The member can register this browser from the extension or Groups page.';card.append(no);}
     for(const device of owned){const dev=document.createElement('div');dev.className='member-device';const label=document.createElement('b');label.textContent=device.device_name;const state=document.createElement('span');state.className='dim';state.textContent=(device.is_online && device.last_seen_at && Date.now()-Date.parse(device.last_seen_at)<45000)?'Online':'Offline';dev.append(label,state);
-      if(m.user_id!==orgUser.id && !(role==='admin'&&m.role==='admin')){const connect=document.createElement('button');connect.className='primary';connect.textContent='Connect';connect.onclick=async()=>{try{let adminConnect=null;if(role==='admin'){adminConnect={groupId:org.id,deviceId:device.id,adminName:usernameForAdmin()};} $('room').value=device.connection_code.slice(0,5)+'-'+device.connection_code.slice(5);showView('setup');await performConnect(adminConnect,{groupId:org.id,deviceId:device.id,mode:role==='admin'?'admin':'member'});}catch(e){alert(e.message);}};dev.append(connect);}
+      if(m.user_id!==orgUser.id && !(role==='admin'&&m.role==='admin')){const connect=document.createElement('button');connect.className='primary';connect.textContent='Connect';connect.onclick=async()=>{try{let adminConnect=null;if(role==='admin'){adminConnect={groupId:org.id,deviceId:device.id,adminName:usernameForAdmin()};} $('room').value=device.connection_code.slice(0,5)+'-'+device.connection_code.slice(5);showView('setup');await performConnect(adminConnect,{groupId:org.id,deviceId:device.id,mode:role==='admin'?'admin':'member'});}catch(e){alert(e.message);}};dev.append(connect);
+        if(role==='admin'){
+          const spy=document.createElement('button');spy.textContent='Request Spy Connect';spy.style.marginLeft='6px';
+          spy.onclick=async()=>{spy.disabled=true;try{await requestAndStartSpyConnect(org,device,spy);}catch(e){alert(e.message||String(e));}finally{spy.disabled=false;}};
+          dev.append(spy);
+        }
+      }
       const link=document.createElement('a');link.className='member-link';link.href=`/${device.connection_code}`;link.textContent=`${location.origin}/${device.connection_code}`;link.target='_blank';link.rel='noopener';dev.append(link);card.append(dev);
     }
     $('orgMembers').append(card);
@@ -1280,6 +1287,44 @@ async function openOrganization(org,role){
   if(role==='admin')await loadGroupHistory(org,members,devices);
   updateDetectedDeviceCard();
 }
+
+async function requestAndStartSpyConnect(org,device,button){
+ const {data:requestId,error}=await sb.rpc('create_group_spy_request',{p_group_id:org.id,p_device_id:device.id});
+ if(error)throw error;
+ button.textContent='Waiting for approval…';
+ const until=Date.now()+600000;let state=null;
+ while(Date.now()<until){
+  const {data,error:statusError}=await sb.rpc('get_group_spy_request_status',{p_request_id:requestId});
+  if(statusError)throw statusError;state=data||{};
+  if(state.status==='declined'||state.status==='expired'||state.status==='revoked')throw new Error('The device owner declined or the request expired.');
+  if(state.status==='approved'&&state.peer_id)break;
+  await new Promise(resolve=>setTimeout(resolve,2500));
+ }
+ if(!state?.peer_id)throw new Error('The owner approved Spy Connect, but the device listener is not online yet. Ask them to keep the extension running and try again.');
+ const {data:ticketData,error:ticketError}=await sb.rpc('create_group_spy_ticket',{p_group_id:org.id,p_device_id:device.id});
+ if(ticketError)throw ticketError;
+ button.textContent='Spy Connect active';
+ await startAdminSpyView(ticketData.peer_id,ticketData.ticket,org.name);
+ button.textContent='Request Spy Connect';
+}
+async function startAdminSpyView(peerId,ticket,groupName){
+ if(typeof Peer!=='function')throw new Error('PeerJS could not load. Reload the page and try again.');
+ const overlay=document.createElement('div');
+ overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#050b18f5;color:white;display:flex;flex-direction:column;padding:18px;gap:12px;font:14px system-ui,sans-serif';
+ const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px';
+ const title=document.createElement('strong');title.textContent='Admin Spy Connect · '+groupName+' · View only';
+ const close=document.createElement('button');close.textContent='End viewing';close.style.cssText='background:#0000ff;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer';head.append(title,close);
+ const note=document.createElement('div');note.textContent='Connecting to the opted-in device. This session is view-only; no keyboard or mouse control is available.';
+ const video=document.createElement('video');video.autoplay=true;video.playsInline=true;video.style.cssText='width:100%;height:calc(100vh - 110px);object-fit:contain;background:#000;border-radius:9px';
+ overlay.append(head,note,video);document.body.append(overlay);
+ const peer=new Peer(undefined,{secure:true});const dummy=document.createElement('canvas');dummy.width=2;dummy.height=2;const dummyStream=dummy.captureStream(1);
+ let call=null,closed=false;
+ const finish=()=>{if(closed)return;closed=true;try{call&&call.close();}catch{}try{dummyStream.getTracks().forEach(t=>t.stop());}catch{}try{peer.destroy();}catch{}overlay.remove();};
+ close.onclick=finish;
+ peer.on('open',()=>{call=peer.call(peerId,dummyStream,{metadata:{ticket,groupName}});if(!call){note.textContent='Could not create the view-only call.';return;}call.on('stream',stream=>{video.srcObject=stream;video.play().catch(()=>{});note.textContent='Connected · view-only. The device owner can stop or revoke access at any time.';});call.on('close',()=>{if(!closed){note.textContent='The device ended the viewing session.';setTimeout(finish,1200);}});call.on('error',e=>{note.textContent='Connection error: '+(e.message||'unknown error');});});
+ peer.on('error',e=>{note.textContent='PeerJS error: '+(e.message||e.type||'unknown error');});
+}
+
 function usernameForAdmin(){return orgUser?.user_metadata?.username||orgUser?.email?.split('@')[0]||'Group admin';}
 async function loadGroupHistory(org,members,devices){
   const {data,error}=await sb.from('era_group_connection_history').select('id,actor_id,target_user_id,device_id,started_at,ended_at,connection_mode').eq('group_id',org.id).order('started_at',{ascending:false}).limit(100);if(error){$('groupHistoryList').textContent='Connection history is unavailable: '+error.message;return;}
