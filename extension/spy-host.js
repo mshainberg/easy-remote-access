@@ -69,5 +69,6 @@ async function refreshGroups(){
 $('stop').onclick=()=>stopCapture();
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==='spy-refresh')refreshGroups();if(m?.type==='stopSpySession')stopCapture();});
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.spyGroups)refreshGroups();});
-window.addEventListener('beforeunload',()=>{try{if(peer)peer.destroy();}catch{}if(attached&&tabId!=null)chrome.debugger.detach({tabId});});
+window.addEventListener('beforeunload',()=>{if(activeCall)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});try{if(peer)peer.destroy();}catch{}if(attached&&tabId!=null)chrome.debugger.detach({tabId});});
+chrome.debugger.onDetach.addListener(src=>{if(attached&&src.tabId===tabId){attached=false;if(activeCall){try{activeCall.close();}catch{}activeCall=null;}stopCapture();}});
 (async()=>{await refreshGroups();if(Object.keys((await credentials()).spyGroups||{}).length)status('Enabled · waiting for an authorized admin');})();
