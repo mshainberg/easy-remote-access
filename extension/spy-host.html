@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Admin Spy Connect · Easy Remote Access</title>
+<style>
+:root{color-scheme:dark;font:14px system-ui, sans-serif;background:#071020;color:#eef3ff}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:linear-gradient(135deg,#071020,#101d3b);min-height:100vh}
+main{max-width:760px;margin:0 auto}.card{background:#101d35;border:1px solid #31476f;border-radius:14px;padding:20px;margin:14px 0}
+h1{font-size:20px;color:#fff}h2{font-size:16px}p{color:#c7d4f1;line-height:1.5}
+.pill{display:inline-block;background:#132e5b;color:#a9caff;border:1px solid #3766aa;padding:7px 11px;border-radius:99px;font-weight:700}
+#active{border:2px solid #367bff;background:#10264b}#active strong{color:#fff}
+button{background:#0000ff;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}
+video{width:100%;max-height:70vh;background:#000;border-radius:8px}small{color:#9eafd0}
+</style></head><body><main>
+<h1>Easy Remote Access · Admin Spy Connect</h1>
+<section class="card"><span class="pill" id="status">Starting secure listener…</span><p id="detail">This device is opted in to view-only Admin Spy Connect. Screen capture starts only after an authorized group admin starts a session.</p></section>
+<section class="card" id="active" hidden><strong>Admin Spy Connect is active — this screen is being viewed.</strong><p>View-only session. No keyboard, mouse, or tab controls are shared.</p><button id="stop">Stop viewing session</button></section>
+<section class="card"><h2>Privacy controls</h2><p>Keep this pinned extension tab open. The extension icon remains pinned. You can revoke Admin Spy Connect at any time from the extension popup. While a session is active, this page and the browser's debugging indicator show that viewing is active.</p><small id="peerStatus">Connecting to PeerJS…</small></section>
+<canvas id="frame" width="1280" height="800" hidden></canvas>
+</main><script src="peerjs.min.js"></script><script src="spy-host.js"></script></body></html>
