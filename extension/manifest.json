@@ -33,7 +33,8 @@
   "host_permissions": [
     "https://easy-remote-access.pages.dev/*",
     "https://vamsegwlozudrqljuznu.supabase.co/*",
-    "https://ntfy.sh/*"
+    "https://ntfy.sh/*",
+    "https://0.peerjs.com/*"
   ],
   "content_scripts": [
     {
