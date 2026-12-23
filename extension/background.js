@@ -306,7 +306,7 @@ async function onSpyRequest(req){
 }
 async function startSpyListener(groupId,groupName,groupSlug){
  const st=await chrome.storage.local.get('spyGroups');const groups=st.spyGroups||{};
- groups[groupId]={name:String(groupName||'Group'),slug:String(groupSlug||'')};await chrome.storage.local.set({spyGroups:groups});
+ if(groupId){groups[groupId]={name:String(groupName||'Group'),slug:String(groupSlug||'')};await chrome.storage.local.set({spyGroups:groups});}
  const url=chrome.runtime.getURL('spy-host.html');
  const tabs=await chrome.tabs.query({});
  const existing=tabs.find(t=>(t.url||'').startsWith(url));
