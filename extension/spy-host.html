@@ -37,16 +37,16 @@
     <p id="detail">This device is opted in to view-only Admin Spy Connect. Screen capture starts only after an authorized group admin starts a session.</p>
   </section>
 
-  <section class="card" id="active" hidden>
+  <section class="card" id="active">
     <h2>Active session</h2>
     <div class="row" style="margin-top:0">
-      <span class="pill active">LIVE · VIEW ONLY</span>
+      <span class="pill active" id="livePill" hidden>LIVE · VIEW ONLY</span>
     </div>
-    <p><strong>Admin Spy Connect is active — this screen is being viewed.</strong></p>
+    <p id="activeNotice"><strong>Spy Connect is enabled for this group.</strong></p>
     <p>No keyboard, mouse, or tab controls are shared.</p>
     <div class="row">
       <button id="back">← Back</button>
-      <button id="stop" class="danger">Exit Spy Connect session</button>
+      <button id="stop" class="danger" disabled>Stop Spy Connect session</button>
     </div>
     <video id="capturePreview" autoplay muted playsinline hidden></video>
   </section>
