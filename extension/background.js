@@ -318,10 +318,15 @@ async function respondSpyRequest(approve,capture){
  const {pendingSpy}=await chrome.storage.session.get('pendingSpy');
  if(!pendingSpy||Date.now()-pendingSpy.ts>600000)throw new Error('This Spy Connect request expired.');
  const st=await currentDeviceCredentials();
- const ok=await deviceRpc('respond_device_group_spy_request',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_request_id:pendingSpy.requestId,p_approve:!!approve});
+ // Load the approved stream ID into the host page immediately. Chrome stream IDs
+ // expire quickly, so never wait for the Supabase approval RPC before consuming it.
+ if(approve)await startSpyListener(pendingSpy.groupId,pendingSpy.groupName,pendingSpy.groupSlug,capture);
+ let ok=false;
+ try{ok=await deviceRpc('respond_device_group_spy_request',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_request_id:pendingSpy.requestId,p_approve:!!approve});}
+ catch(e){if(approve)chrome.runtime.sendMessage({type:'stopSpySession'}).catch(()=>{});throw e;}
  await chrome.storage.session.remove('pendingSpy');await chrome.action.setBadgeText({text:''});
- if(approve&&ok===true)await startSpyListener(pendingSpy.groupId,pendingSpy.groupName,pendingSpy.groupSlug,capture);
- return ok===true;
+ if(!approve||ok!==true){if(approve)chrome.runtime.sendMessage({type:'stopSpySession'}).catch(()=>{});return false;}
+ return true;
 }
 async function revokeSpyAccess(groupId){
  const st=await currentDeviceCredentials();
