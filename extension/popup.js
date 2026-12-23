@@ -164,7 +164,7 @@ $('groupJoinAccept').addEventListener('click', async () => {
   finally { $('groupJoinAccept').disabled=false; }
 });
 $('groupJoinDecline').addEventListener('click', async () => { await chrome.runtime.sendMessage({type:'declineGroupJoin'}); render(); });
-$('spyAccept').addEventListener('click',async()=>{ $('spyAccept').disabled=true;const result=await chrome.runtime.sendMessage({type:'approveSpyRequest'});if(!result?.ok)$('err').textContent=result?.error||'Could not approve Spy Connect.';else $('err').textContent='View-only Spy Connect enabled. You can revoke it below at any time.';$('spyAccept').disabled=false;render();renderSpyPermissions(); });
+$('spyAccept').addEventListener('click',async()=>{ $('spyAccept').disabled=true;try{const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});if(!tab?.id)throw new Error('Select a browser tab before approving Spy Connect.');const streamId=await chrome.tabCapture.getMediaStreamId({targetTabId:tab.id});const result=await chrome.runtime.sendMessage({type:'approveSpyRequest',streamId,tabId:tab.id});if(!result?.ok)throw new Error(result?.error||'Could not approve Spy Connect.');$('err').textContent='View-only Spy Connect enabled. You can revoke it below at any time.';}catch(e){$('err').textContent=e.message||String(e);}$('spyAccept').disabled=false;render();renderSpyPermissions(); });
 $('spyDecline').addEventListener('click',async()=>{const result=await chrome.runtime.sendMessage({type:'declineSpyRequest'});if(!result?.ok)$('err').textContent=result?.error||'Could not decline request.';render();});
 
 $('accept').addEventListener('click', async () => {
