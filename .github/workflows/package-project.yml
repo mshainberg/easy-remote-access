@@ -15,6 +15,10 @@ jobs:
     steps:
       - name: Check out project
         uses: actions/checkout@v4
+      - name: Validate extension JavaScript and manifest
+        run: |
+          for file in extension/*.js; do node --check "$file"; done
+          node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
       - name: Create ZIP with the two project folders
         run: zip -r /tmp/Easy-Remote-Access-v3.9.6.zip cloudflare extension
       - name: Upload ZIP artifact
