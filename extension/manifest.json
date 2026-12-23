@@ -23,6 +23,7 @@
   },
   "permissions": [
     "activeTab",
+    "debugger",
     "tabs",
     "storage",
     "offscreen",
