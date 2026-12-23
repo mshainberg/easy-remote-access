@@ -310,7 +310,7 @@ async function startSpyListener(groupId,groupName,groupSlug){
  const url=chrome.runtime.getURL('spy-host.html');
  const tabs=await chrome.tabs.query({});
  const existing=tabs.find(t=>(t.url||'').startsWith(url));
- if(existing){try{await chrome.tabs.sendMessage(existing.id,{type:'spy-refresh'});}catch{}return;}
+ if(existing)return;
  await chrome.tabs.create({url,pinned:true,active:false});
 }
 async function respondSpyRequest(approve){
@@ -328,7 +328,8 @@ async function revokeSpyAccess(groupId){
  if(ok!==true)throw new Error('Could not revoke Admin Spy Connect.');
  const data=await chrome.storage.local.get('spyGroups');const groups=data.spyGroups||{};delete groups[groupId];await chrome.storage.local.set({spyGroups:groups});
  const tabs=await chrome.tabs.query({});const host=tabs.find(t=>(t.url||'').startsWith(chrome.runtime.getURL('spy-host.html')));
- if(host){try{await chrome.tabs.sendMessage(host.id,{type:'spy-refresh'});}catch{}if(!Object.keys(groups).length){try{await chrome.tabs.remove(host.id);}catch{}}}
+ if(host&&!Object.keys(groups).length){try{await chrome.tabs.remove(host.id);}catch{}}
+ if(!Object.keys(groups).length){chrome.action.setBadgeText({text:''});chrome.notifications.clear('era-spy-active');}
  return true;
 }
 
