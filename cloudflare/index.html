@@ -1304,10 +1304,10 @@ async function requestAndStartSpyConnect(org,device,button){
  const {data:ticketData,error:ticketError}=await sb.rpc('create_group_spy_ticket',{p_group_id:org.id,p_device_id:device.id});
  if(ticketError)throw ticketError;
  button.textContent='Spy Connect active';
- await startAdminSpyView(ticketData.peer_id,ticketData.ticket,org.name);
+ await startAdminSpyView(ticketData.peer_id,ticketData.ticket,org.name,org.id);
  button.textContent='Request Spy Connect';
 }
-async function startAdminSpyView(peerId,ticket,groupName){
+async function startAdminSpyView(peerId,ticket,groupName,groupId){
  if(typeof Peer!=='function')throw new Error('PeerJS could not load. Reload the page and try again.');
  const overlay=document.createElement('div');
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#050b18f5;color:white;display:flex;flex-direction:column;padding:18px;gap:12px;font:14px system-ui,sans-serif';
@@ -1321,7 +1321,7 @@ async function startAdminSpyView(peerId,ticket,groupName){
  let call=null,closed=false;
  const finish=()=>{if(closed)return;closed=true;try{call&&call.close();}catch{}try{dummyStream.getTracks().forEach(t=>t.stop());}catch{}try{peer.destroy();}catch{}overlay.remove();};
  close.onclick=finish;
- peer.on('open',()=>{call=peer.call(peerId,dummyStream,{metadata:{ticket,groupName}});if(!call){note.textContent='Could not create the view-only call.';return;}call.on('stream',stream=>{video.srcObject=stream;video.play().catch(()=>{});note.textContent='Connected · view-only. The device owner can stop or revoke access at any time.';});call.on('close',()=>{if(!closed){note.textContent='The device ended the viewing session.';setTimeout(finish,1200);}});call.on('error',e=>{note.textContent='Connection error: '+(e.message||'unknown error');});});
+ peer.on('open',()=>{call=peer.call(peerId,dummyStream,{metadata:{ticket,groupName,groupId}});if(!call){note.textContent='Could not create the view-only call.';return;}call.on('stream',stream=>{video.srcObject=stream;video.play().catch(()=>{});note.textContent='Connected · view-only. The device owner can stop or revoke access at any time.';});call.on('close',()=>{if(!closed){note.textContent='The device ended the viewing session.';setTimeout(finish,1200);}});call.on('error',e=>{note.textContent='Connection error: '+(e.message||'unknown error');});});
  peer.on('error',e=>{note.textContent='PeerJS error: '+(e.message||e.type||'unknown error');});
 }
 
