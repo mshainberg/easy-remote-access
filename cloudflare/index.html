@@ -201,7 +201,7 @@
   <span id="stats" class="dim"></span>
   <span class="grow"></span>
   <button id="fs" hidden>⛶ Fullscreen</button>
-  <button id="disc" hidden>Disconnect</button>
+  <button id="disc" hidden title="Exit this connection">Exit connection</button>
   <button id="orgToggle" class="primary" title="Groups">Create a group</button>
   <div class="org-menu"><button id="globalSettingsBtn" aria-expanded="false" title="Page settings">⚙</button><div id="globalSettingsMenu" class="org-menu-panel" hidden><b>Appearance</b><label>Theme <select id="globalThemeSelect"><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Accent color <input id="globalAccentColor" type="color" value="#0000ff"></label></div></div>
 </header>
@@ -1180,11 +1180,12 @@ async function refreshOrgSession(){
     $('accountSaveUsername').onclick=async()=>{try{const username=$('accountNewUsername').value.trim().toLowerCase();if(!/^[a-z0-9_][a-z0-9_.-]{2,31}$/.test(username))throw new Error('Use 3–32 valid username characters.');const {error}=await sb.rpc('update_my_username',{p_username:username});if(error)throw error;await sb.auth.updateUser({data:{username}});$('accountError').textContent='Username updated.';await refreshOrgSession();}catch(e){$('accountError').textContent=e.message;}};
     $('accountSavePassword').onclick=async()=>{try{const password=$('accountNewPassword').value;if(password.length<8)throw new Error('Use at least 8 characters.');const {error}=await sb.auth.updateUser({password});if(error)throw error;$('accountNewPassword').value='';$('accountError').textContent='Password changed.';}catch(e){$('accountError').textContent=e.message;}};
     $('accountDelete').onclick=async()=>{if(!confirm('Permanently delete your account and all group memberships and registered devices? This cannot be undone.'))return;try{const {error}=await sb.rpc('delete_my_account');if(error)throw error;await sb.auth.signOut();location.href='/';}catch(e){$('accountError').textContent=e.message;}};
-    await loadOrganizations();
+    const currentMemberships=await loadOrganizations();
     if(window.__requestedOrgSlug){
       const requestedSlug=String(window.__requestedOrgSlug||'').toLowerCase().trim();const {data:org,error:orgErr}=await sb.from('organizations').select('id,name,slug,created_at').eq('slug',requestedSlug).maybeSingle();if(orgErr)throw new Error('Could not load this group: '+orgErr.message); 
       if(!org){$('groupRouteError').textContent='This group link was not found. Check the address with the person who shared it.';$('groupHome').hidden=false;$('groupDashboard').hidden=true;return;}
-      const {data:membership,error:memErr}=await sb.from('organization_members').select('role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;
+      let membership=(currentMemberships||[]).find(m=>m.organization_id===org.id)||null;
+      if(!membership){const {data:confirmedMembership,error:memErr}=await sb.from('organization_members').select('organization_id,role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;membership=confirmedMembership||null;}
       if(!membership){
         if(window.__joinInviteCode){showGroupConsent(org,false);return;}
         showGroupAccessRequired(org);return;
@@ -1241,7 +1242,7 @@ async function loadOrganizations(){
   let groups=[];if(ids.length){const {data,error:groupErr}=await sb.from('organizations').select('id,name,slug,created_at').in('id',ids);if(groupErr)throw groupErr;groups=data||[];}
   const byId=new Map(groups.map(g=>[g.id,g]));
   const box=$('orgList');box.innerHTML='';$('orgEmpty').hidden=!!memberships?.length;
-  for(const m of memberships||[]){const o=byId.get(m.organization_id);if(!o)continue;const card=document.createElement('button');card.type='button';card.className='card';const title=document.createElement('b');title.textContent=o.name;const sub=document.createElement('div');sub.className='dim';sub.textContent=`${location.origin}/${o.slug} · ${m.role}`;card.append(title,sub);card.onclick=()=>{window.__requestedOrgSlug=o.slug;history.pushState({},'',`/${encodeURIComponent(o.slug)}`);openOrganization(o,m.role).catch(e=>alert(e.message));};box.append(card);}
+  for(const m of memberships||[]){const o=byId.get(m.organization_id);if(!o)continue;const card=document.createElement('button');card.type='button';card.className='card';const title=document.createElement('b');title.textContent=o.name;const sub=document.createElement('div');sub.className='dim';sub.textContent=`${location.origin}/${o.slug} · ${m.role}`;card.append(title,sub);card.onclick=()=>{window.__requestedOrgSlug=o.slug;history.pushState({},'',`/${encodeURIComponent(o.slug)}`);openOrganization(o,m.role).catch(e=>alert(e.message));};box.append(card);}  return memberships||[];
 }
 async function openOrganization(org,role){
   if(role==='member'){const {data:consented,error:consentError}=await sb.rpc('get_my_group_consent',{p_group_id:org.id});if(consentError)throw consentError;if(!consented){showGroupConsent(org,true);return;}}
