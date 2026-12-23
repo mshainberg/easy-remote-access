@@ -367,7 +367,8 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
   if (m.type === 'approveSpyRequest' && !fromOffscreen) { respondSpyRequest(true).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not approve Spy Connect'})); return true; }
   if (m.type === 'declineSpyRequest' && !fromOffscreen) { respondSpyRequest(false).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not decline Spy Connect'})); return true; }
   if (m.type === 'revokeSpyAccess' && !fromOffscreen) { revokeSpyAccess(m.groupId).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not revoke Spy Connect'})); return true; }
-  if (m.type === 'spySessionStarted' && sender.tab) { chrome.notifications.create('era-spy-active',{type:'basic',iconUrl:'icons/128.png',title:'Admin Spy Connect is active',message:'A group admin is viewing this browser tab. View-only. Open the extension to stop or revoke access.',priority:2}); }
+  if (m.type === 'spySessionStarted' && sender.tab) { chrome.action.setBadgeBackgroundColor({color:'#b42318'}); chrome.action.setBadgeText({text:'V'}); chrome.notifications.create('era-spy-active',{type:'basic',iconUrl:'icons/128.png',title:'Admin Spy Connect is active',message:'A group admin is viewing this browser tab. View-only. Open the pinned Spy Connect tab or extension to stop or revoke access.',priority:2}); }
+  if (m.type === 'spySessionEnded') { chrome.action.setBadgeText({text:''}); chrome.notifications.clear('era-spy-active'); }
 
   if (m.type === 'revokeGroupAccess' && !fromOffscreen) { revokeGroupAccess(m.groupId).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not revoke access'})); return true; }
   if (m.type === 'approveGroupJoin' && !fromOffscreen) { onApproveGroupJoin().then(() => sendResponse({ok:true}), (e) => sendResponse({ok:false,error:e?.message||'Approval failed'})); return true; }
