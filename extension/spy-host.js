@@ -35,7 +35,7 @@ async function stopCapture(){
  const wasActive=!!activeCall;
  if(activeCall){try{activeCall.close();}catch{}activeCall=null;}
  if(stream){for(const t of stream.getTracks())try{t.stop();}catch{}stream=null;}
- tabId=null;video.srcObject=null;video.hidden=true;$('active').hidden=true;activeGroup=null;status('Enabled · waiting for an authorized admin');if(wasActive)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});
+ tabId=null;video.srcObject=null;video.hidden=true;$('livePill').hidden=true;$('stop').disabled=true;$('activeNotice').innerHTML='<strong>Spy Connect is enabled for this group.</strong>';$('active').hidden=false;activeGroup=null;status('Enabled · waiting for an authorized admin');if(wasActive)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});
 }
 async function acceptCall(call){
  if(activeCall){call.close();return;}
@@ -46,7 +46,7 @@ async function acceptCall(call){
  if(valid!==true){call.close();return;}
  try{
   const params=new URLSearchParams(location.search);await startCapture(params.get('streamId'),params.get('tabId'));activeCall=call;activeGroup=String(meta.groupId||'');
-  call.answer(stream);$('active').hidden=false;status('ACTIVE · view-only session');
+  call.answer(stream);$('active').hidden=false;$('livePill').hidden=false;$('stop').disabled=false;$('activeNotice').innerHTML='<strong>Admin Spy Connect is active — this screen is being viewed.</strong>';status('ACTIVE · view-only session');
   $('detail').textContent='An authorized group admin is viewing the active browser tab. This is a view-only session.';
   $('peerStatus').textContent='Secure PeerJS media connection established.';
   chrome.runtime.sendMessage({type:'spySessionStarted',groupName:String(meta.groupName||'your group')}).catch(()=>{});
@@ -73,7 +73,7 @@ async function startPeer(){
 async function refreshGroups(){
  const st=await credentials();const groups=st.spyGroups||{};
  if(activeGroup&&!groups[activeGroup])await stopCapture();
- if(!Object.keys(groups).length){await stopCapture();if(peer){peer.destroy();peer=null;}status('Spy Connect is not enabled on this device');$('detail').textContent='Approve a request in the extension popup to enable view-only Admin Spy Connect.';return;}
+ if(!Object.keys(groups).length){await stopCapture();if(peer){peer.destroy();peer=null;}$('active').hidden=true;status('Spy Connect is not enabled on this device');$('detail').textContent='Approve a request in the extension popup to enable view-only Admin Spy Connect.';return;}
  if(!peer||peer.destroyed)await startPeer();else if(peer.open)await publishPeer(peer.id);
 }
 $('stop').onclick=()=>stopCapture();
