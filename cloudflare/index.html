@@ -1184,7 +1184,7 @@ async function refreshOrgSession(){
     if(window.__requestedOrgSlug){
       const requestedSlug=String(window.__requestedOrgSlug||'').toLowerCase().trim();const {data:org,error:orgErr}=await sb.from('organizations').select('id,name,slug,created_at').eq('slug',requestedSlug).maybeSingle();if(orgErr)throw new Error('Could not load this group: '+orgErr.message); 
       if(!org){$('groupRouteError').textContent='This group link was not found. Check the address with the person who shared it.';$('groupHome').hidden=false;$('groupDashboard').hidden=true;return;}
-      let membership=(currentMemberships||[]).find(m=>m.organization_id===org.id)||null;
+      let membership=(currentMemberships||[]).find(m=>String(m.organization_id||'').toLowerCase()===String(org.id||'').toLowerCase()||String(m.organization?.slug||'').toLowerCase()===requestedSlug)||null;
       if(!membership){const {data:confirmedMembership,error:memErr}=await sb.from('organization_members').select('organization_id,role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;membership=confirmedMembership||null;}
       if(!membership){
         if(window.__joinInviteCode){showGroupConsent(org,false);return;}
@@ -1240,9 +1240,10 @@ async function loadOrganizations(){
   const {data:memberships,error}=await sb.from('organization_members').select('organization_id,role').eq('user_id',orgUser.id);if(error)throw error;
   const ids=(memberships||[]).map(m=>m.organization_id).filter(Boolean);
   let groups=[];if(ids.length){const {data,error:groupErr}=await sb.from('organizations').select('id,name,slug,created_at').in('id',ids);if(groupErr)throw groupErr;groups=data||[];}
-  const byId=new Map(groups.map(g=>[g.id,g]));
+  const byId=new Map(groups.map(g=>[String(g.id).toLowerCase(),g]));
   const box=$('orgList');box.innerHTML='';$('orgEmpty').hidden=!!memberships?.length;
-  for(const m of memberships||[]){const o=byId.get(m.organization_id);if(!o)continue;const card=document.createElement('button');card.type='button';card.className='card';const title=document.createElement('b');title.textContent=o.name;const sub=document.createElement('div');sub.className='dim';sub.textContent=`${location.origin}/${o.slug} · ${m.role}`;card.append(title,sub);card.onclick=()=>{window.__requestedOrgSlug=o.slug;history.pushState({},'',`/${encodeURIComponent(o.slug)}`);openOrganization(o,m.role).catch(e=>alert(e.message));};box.append(card);}  return memberships||[];
+  const resolvedMemberships=(memberships||[]).map(m=>({...m,organization:byId.get(String(m.organization_id).toLowerCase())||null}));window.__loadedGroupMemberships=resolvedMemberships;
+  for(const m of resolvedMemberships){const o=m.organization;if(!o)continue;const card=document.createElement('button');card.type='button';card.className='card';const title=document.createElement('b');title.textContent=o.name;const sub=document.createElement('div');sub.className='dim';sub.textContent=`${location.origin}/${o.slug} · ${m.role}`;card.append(title,sub);card.onclick=()=>{window.__requestedOrgSlug=o.slug;history.pushState({},'',`/${encodeURIComponent(o.slug)}`);openOrganization(o,m.role).catch(e=>alert(e.message));};box.append(card);}  return memberships||[];
 }
 async function openOrganization(org,role){
   if(role==='member'){const {data:consented,error:consentError}=await sb.rpc('get_my_group_consent',{p_group_id:org.id});if(consentError)throw consentError;if(!consented){showGroupConsent(org,true);return;}}
