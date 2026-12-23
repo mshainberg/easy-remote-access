@@ -860,3 +860,150 @@ begin
   return new;
 end;
 $$;
+
+-- Admin Spy Connect: separate, opt-in, view-only permission for each group/device.
+create table if not exists public.era_group_spy_permissions (
+ group_id uuid not null references public.organizations(id) on delete cascade,
+ device_id uuid not null references public.devices(id) on delete cascade,
+ enabled boolean not null default false, peer_id text, enabled_at timestamptz,
+ updated_at timestamptz not null default now(), primary key(group_id,device_id)
+);
+create table if not exists public.era_group_spy_requests (
+ id uuid primary key default gen_random_uuid(), group_id uuid not null references public.organizations(id) on delete cascade,
+ device_id uuid not null references public.devices(id) on delete cascade,
+ admin_user_id uuid not null references auth.users(id) on delete cascade,
+ status text not null default 'pending' check(status in ('pending','approved','declined','expired','revoked')),
+ created_at timestamptz not null default now(), expires_at timestamptz not null default(now()+interval '10 minutes'), reviewed_at timestamptz
+);
+create index if not exists era_group_spy_requests_device_idx on public.era_group_spy_requests(device_id,status,expires_at);
+create table if not exists public.era_group_spy_tickets (
+ id uuid primary key default gen_random_uuid(), group_id uuid not null, device_id uuid not null, admin_user_id uuid not null,
+ token_hash text not null unique, expires_at timestamptz not null default(now()+interval '45 seconds'), used_at timestamptz
+);
+alter table public.era_group_spy_permissions enable row level security;
+alter table public.era_group_spy_requests enable row level security;
+alter table public.era_group_spy_tickets enable row level security;
+revoke all on public.era_group_spy_permissions,public.era_group_spy_requests,public.era_group_spy_tickets from anon,authenticated;
+
+create or replace function public.create_group_spy_request(p_group_id uuid,p_device_id uuid)
+returns uuid language plpgsql security definer set search_path=public as $$
+declare v_id uuid; v_owner uuid; v_enabled boolean;
+begin
+ if auth.uid() is null then raise exception 'Sign in first'; end if;
+ if not exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=auth.uid() and role='admin') then raise exception 'Only a group admin can request Admin Spy Connect'; end if;
+ select d.owner_id into v_owner from public.devices d join public.organization_devices od on od.device_id=d.id and od.organization_id=p_group_id join public.organization_members m on m.organization_id=p_group_id and m.user_id=d.owner_id and m.role='member' where d.id=p_device_id;
+ if v_owner is null then raise exception 'This device is not owned by a member of this group'; end if;
+ if not exists(select 1 from public.era_device_secrets where device_id=p_device_id) then raise exception 'This extension is not registered for secure group requests yet'; end if;
+ select enabled into v_enabled from public.era_group_spy_permissions where group_id=p_group_id and device_id=p_device_id;
+ insert into public.era_group_spy_requests(group_id,device_id,admin_user_id,status,reviewed_at) values(p_group_id,p_device_id,auth.uid(),case when coalesce(v_enabled,false) then 'approved' else 'pending' end,case when coalesce(v_enabled,false) then now() else null end) returning id into v_id;
+ return v_id;
+end; $$;
+
+create or replace function public.poll_device_spy_requests(p_connection_code text,p_device_secret text)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare v_device public.devices%rowtype; v_reqs jsonb;
+begin
+ select d.* into v_device from public.devices d join public.era_device_secrets s on s.device_id=d.id where d.connection_code=upper(regexp_replace(coalesce(p_connection_code,''),'[^A-Za-z0-9]','','g')) and s.secret=p_device_secret limit 1;
+ if not found then return '[]'::jsonb; end if;
+ update public.era_group_spy_requests set status='expired' where device_id=v_device.id and status='pending' and expires_at<=now();
+ update public.era_group_spy_requests r set status='declined',reviewed_at=now() where r.device_id=v_device.id and r.status='pending' and not exists(select 1 from public.organization_members m where m.organization_id=r.group_id and m.user_id=r.admin_user_id and m.role='admin');
+ select coalesce(jsonb_agg(jsonb_build_object('request_id',r.id,'group_id',r.group_id,'group_name',o.name,'group_slug',o.slug,'admin_name',coalesce(p.username,'Group admin'))),'[]'::jsonb) into v_reqs
+ from public.era_group_spy_requests r join public.organization_members m on m.organization_id=r.group_id and m.user_id=r.admin_user_id and m.role='admin' join public.organizations o on o.id=r.group_id left join public.profiles p on p.id=r.admin_user_id
+ where r.device_id=v_device.id and r.status='pending' and r.expires_at>now();
+ return v_reqs;
+end; $$;
+
+create or replace function public.respond_device_group_spy_request(p_connection_code text,p_device_secret text,p_request_id uuid,p_approve boolean)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare v_device public.devices%rowtype; v_req public.era_group_spy_requests%rowtype;
+begin
+ select d.* into v_device from public.devices d join public.era_device_secrets s on s.device_id=d.id where d.connection_code=upper(regexp_replace(coalesce(p_connection_code,''),'[^A-Za-z0-9]','','g')) and s.secret=p_device_secret limit 1;
+ if not found then raise exception 'This extension is not registered to this device'; end if;
+ select * into v_req from public.era_group_spy_requests where id=p_request_id and device_id=v_device.id and status='pending' and expires_at>now() for update;
+ if not found then raise exception 'This Spy Connect request expired or was already handled'; end if;
+ if not exists(select 1 from public.organization_members where organization_id=v_req.group_id and user_id=v_req.admin_user_id and role='admin') or not exists(select 1 from public.organization_members where organization_id=v_req.group_id and user_id=v_device.owner_id and role='member') then update public.era_group_spy_requests set status='declined',reviewed_at=now() where id=v_req.id; return false; end if;
+ if p_approve then
+  insert into public.era_group_spy_permissions(group_id,device_id,enabled,enabled_at,updated_at) values(v_req.group_id,v_device.id,true,now(),now()) on conflict(group_id,device_id) do update set enabled=true,enabled_at=now(),updated_at=now();
+  update public.era_group_spy_requests set status='approved',reviewed_at=now() where id=v_req.id;
+ else update public.era_group_spy_requests set status='declined',reviewed_at=now() where id=v_req.id; end if;
+ return true;
+end; $$;
+
+create or replace function public.set_device_group_spy_peer(p_connection_code text,p_device_secret text,p_group_id uuid,p_peer_id text)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare v_device_id uuid;
+begin
+ select d.id into v_device_id from public.devices d join public.era_device_secrets s on s.device_id=d.id where d.connection_code=upper(regexp_replace(coalesce(p_connection_code,''),'[^A-Za-z0-9]','','g')) and s.secret=p_device_secret limit 1;
+ if v_device_id is null then raise exception 'This extension is not registered to this device'; end if;
+ if p_peer_id !~ '^[A-Za-z0-9_-]{4,100}$' then raise exception 'Invalid PeerJS identity'; end if;
+ update public.era_group_spy_permissions set peer_id=p_peer_id,updated_at=now() where group_id=p_group_id and device_id=v_device_id and enabled=true;
+ return found;
+end; $$;
+
+create or replace function public.revoke_device_group_spy_access(p_connection_code text,p_device_secret text,p_group_id uuid)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare v_device_id uuid;
+begin
+ select d.id into v_device_id from public.devices d join public.era_device_secrets s on s.device_id=d.id where d.connection_code=upper(regexp_replace(coalesce(p_connection_code,''),'[^A-Za-z0-9]','','g')) and s.secret=p_device_secret limit 1;
+ if v_device_id is null then raise exception 'This extension is not registered to this device'; end if;
+ update public.era_group_spy_permissions set enabled=false,peer_id=null,updated_at=now() where group_id=p_group_id and device_id=v_device_id;
+ update public.era_group_spy_requests set status='revoked',reviewed_at=now() where group_id=p_group_id and device_id=v_device_id and status in ('pending','approved');
+ delete from public.era_group_spy_tickets where group_id=p_group_id and device_id=v_device_id;
+ return true;
+end; $$;
+
+create or replace function public.get_group_spy_request_status(p_request_id uuid)
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare v_req public.era_group_spy_requests%rowtype; v_peer text;
+begin
+ if auth.uid() is null then raise exception 'Sign in first'; end if;
+ select * into v_req from public.era_group_spy_requests where id=p_request_id;
+ if not found then raise exception 'Spy Connect request not found'; end if;
+ if not exists(select 1 from public.organization_members where organization_id=v_req.group_id and user_id=auth.uid() and role='admin') then raise exception 'Only a group admin can check this request'; end if;
+ select peer_id into v_peer from public.era_group_spy_permissions where group_id=v_req.group_id and device_id=v_req.device_id and enabled=true;
+ return jsonb_build_object('status',v_req.status,'peer_id',v_peer);
+end; $$;
+
+create or replace function public.create_group_spy_ticket(p_group_id uuid,p_device_id uuid)
+returns jsonb language plpgsql security definer set search_path=public,extensions as $$
+declare v_peer text; v_token text; v_hash text;
+begin
+ if auth.uid() is null then raise exception 'Sign in first'; end if;
+ if not exists(select 1 from public.organization_members where organization_id=p_group_id and user_id=auth.uid() and role='admin') then raise exception 'Only a group admin can start Spy Connect'; end if;
+ select sp.peer_id into v_peer from public.era_group_spy_permissions sp join public.organization_devices od on od.device_id=sp.device_id and od.organization_id=sp.group_id join public.devices d on d.id=sp.device_id join public.organization_members m on m.organization_id=sp.group_id and m.user_id=d.owner_id and m.role='member' where sp.group_id=p_group_id and sp.device_id=p_device_id and sp.enabled=true and sp.peer_id is not null;
+ if v_peer is null then raise exception 'The device has not enabled Spy Connect or is currently offline'; end if;
+ v_token := encode(gen_random_bytes(32),'hex'); v_hash := encode(digest(v_token,'sha256'),'hex');
+ insert into public.era_group_spy_tickets(group_id,device_id,admin_user_id,token_hash) values(p_group_id,p_device_id,auth.uid(),v_hash);
+ return jsonb_build_object('peer_id',v_peer,'ticket',v_token);
+end; $$;
+
+create or replace function public.consume_group_spy_ticket(p_connection_code text,p_device_secret text,p_ticket text)
+returns boolean language plpgsql security definer set search_path=public,extensions as $$
+declare v_device_id uuid; v_ticket public.era_group_spy_tickets%rowtype;
+begin
+ select d.id into v_device_id from public.devices d join public.era_device_secrets s on s.device_id=d.id where d.connection_code=upper(regexp_replace(coalesce(p_connection_code,''),'[^A-Za-z0-9]','','g')) and s.secret=p_device_secret limit 1;
+ if v_device_id is null then return false; end if;
+ select * into v_ticket from public.era_group_spy_tickets where device_id=v_device_id and token_hash=encode(digest(coalesce(p_ticket,''),'sha256'),'hex') and used_at is null and expires_at>now() for update;
+ if not found then return false; end if;
+ if not exists(select 1 from public.era_group_spy_permissions where group_id=v_ticket.group_id and device_id=v_device_id and enabled=true) or not exists(select 1 from public.organization_members where organization_id=v_ticket.group_id and user_id=v_ticket.admin_user_id and role='admin') or not exists(select 1 from public.organization_members m join public.devices d on d.owner_id=m.user_id where m.organization_id=v_ticket.group_id and m.user_id=(select owner_id from public.devices where id=v_device_id) and m.role='member') then return false; end if;
+ update public.era_group_spy_tickets set used_at=now() where id=v_ticket.id;
+ return true;
+end; $$;
+
+revoke all on function public.create_group_spy_request(uuid,uuid) from public;
+revoke all on function public.poll_device_spy_requests(text,text) from public;
+revoke all on function public.respond_device_group_spy_request(text,text,uuid,boolean) from public;
+revoke all on function public.set_device_group_spy_peer(text,text,uuid,text) from public;
+revoke all on function public.revoke_device_group_spy_access(text,text,uuid) from public;
+revoke all on function public.get_group_spy_request_status(uuid) from public;
+revoke all on function public.create_group_spy_ticket(uuid,uuid) from public;
+revoke all on function public.consume_group_spy_ticket(text,text,text) from public;
+grant execute on function public.create_group_spy_request(uuid,uuid) to authenticated;
+grant execute on function public.poll_device_spy_requests(text,text) to anon,authenticated;
+grant execute on function public.respond_device_group_spy_request(text,text,uuid,boolean) to anon,authenticated;
+grant execute on function public.set_device_group_spy_peer(text,text,uuid,text) to anon,authenticated;
+grant execute on function public.revoke_device_group_spy_access(text,text,uuid) to anon,authenticated;
+grant execute on function public.get_group_spy_request_status(uuid) to authenticated;
+grant execute on function public.create_group_spy_ticket(uuid,uuid) to authenticated;
+grant execute on function public.consume_group_spy_ticket(text,text,text) to anon,authenticated;
+notify pgrst, 'reload schema';
