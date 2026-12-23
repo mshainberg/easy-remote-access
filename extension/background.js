@@ -65,6 +65,8 @@ async function boot() {
     });
   }
   chrome.alarms.create('tick', { periodInMinutes: 1 });
+  const spyState=await chrome.storage.local.get('spyGroups');
+  if(Object.keys(spyState.spyGroups||{}).length) await startSpyListener();
 }
 async function beginJob(vid, persistent) {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -291,6 +293,45 @@ async function onAuth(m) {
   }
 }
 
+
+async function onSpyRequest(req){
+ if(!req?.request_id||!req.group_id)return;
+ const current=await chrome.storage.session.get('pendingSpy');
+ if(current.pendingSpy?.requestId===req.request_id)return;
+ const pendingSpy={requestId:req.request_id,groupId:req.group_id,groupName:String(req.group_name||req.group_slug||'Group').slice(0,60),groupSlug:String(req.group_slug||'').slice(0,40),adminName:cleanName(req.admin_name),ts:Date.now()};
+ await chrome.storage.session.set({pendingSpy});
+ await chrome.action.setBadgeBackgroundColor({color:'#0000ff'});await chrome.action.setBadgeText({text:'S'});
+ try{await chrome.notifications.create('era-spy-'+Date.now(),{type:'basic',iconUrl:'icons/128.png',title:'Admin Spy Connect request',message:pendingSpy.adminName+' requests permission for view-only access in '+pendingSpy.groupName+'. Approve or decline in the extension.',priority:2});}catch{}
+ try{await chrome.action.openPopup();}catch{}
+}
+async function startSpyListener(groupId,groupName,groupSlug){
+ const st=await chrome.storage.local.get('spyGroups');const groups=st.spyGroups||{};
+ groups[groupId]={name:String(groupName||'Group'),slug:String(groupSlug||'')};await chrome.storage.local.set({spyGroups:groups});
+ const url=chrome.runtime.getURL('spy-host.html');
+ const tabs=await chrome.tabs.query({});
+ const existing=tabs.find(t=>(t.url||'').startsWith(url));
+ if(existing){try{await chrome.tabs.sendMessage(existing.id,{type:'spy-refresh'});}catch{}return;}
+ await chrome.tabs.create({url,pinned:true,active:false});
+}
+async function respondSpyRequest(approve){
+ const {pendingSpy}=await chrome.storage.session.get('pendingSpy');
+ if(!pendingSpy||Date.now()-pendingSpy.ts>600000)throw new Error('This Spy Connect request expired.');
+ const st=await currentDeviceCredentials();
+ const ok=await deviceRpc('respond_device_group_spy_request',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_request_id:pendingSpy.requestId,p_approve:!!approve});
+ await chrome.storage.session.remove('pendingSpy');await chrome.action.setBadgeText({text:''});
+ if(approve&&ok===true)await startSpyListener(pendingSpy.groupId,pendingSpy.groupName,pendingSpy.groupSlug);
+ return ok===true;
+}
+async function revokeSpyAccess(groupId){
+ const st=await currentDeviceCredentials();
+ const ok=await deviceRpc('revoke_device_group_spy_access',{p_connection_code:st.code,p_device_secret:st.deviceSecret,p_group_id:groupId});
+ if(ok!==true)throw new Error('Could not revoke Admin Spy Connect.');
+ const data=await chrome.storage.local.get('spyGroups');const groups=data.spyGroups||{};delete groups[groupId];await chrome.storage.local.set({spyGroups:groups});
+ const tabs=await chrome.tabs.query({});const host=tabs.find(t=>(t.url||'').startsWith(chrome.runtime.getURL('spy-host.html')));
+ if(host){try{await chrome.tabs.sendMessage(host.id,{type:'spy-refresh'});}catch{}if(!Object.keys(groups).length){try{await chrome.tabs.remove(host.id);}catch{}}}
+ return true;
+}
+
 async function syncGroupConsents(groups) {
   const next = {};
   for (const g of groups || []) if (g.group_id) next[g.group_id] = { name:String(g.group_name||g.group_slug||'Group'), slug:String(g.group_slug||''), approvedAt:Date.now() };
@@ -322,6 +363,12 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
   if (m.type === 'adminRequest' && fromOffscreen) { onAdminRequest(m).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
   if (m.type === 'groupJoinRequest' && fromOffscreen) { onGroupJoinRequest(m).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
   if (m.type === 'groupConsents' && fromOffscreen) { syncGroupConsents(m.groups).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false})); return true; }
+  if (m.type === 'spyRequest' && fromOffscreen) { onSpyRequest(m.request).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false})); return true; }
+  if (m.type === 'approveSpyRequest' && !fromOffscreen) { respondSpyRequest(true).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not approve Spy Connect'})); return true; }
+  if (m.type === 'declineSpyRequest' && !fromOffscreen) { respondSpyRequest(false).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not decline Spy Connect'})); return true; }
+  if (m.type === 'revokeSpyAccess' && !fromOffscreen) { revokeSpyAccess(m.groupId).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not revoke Spy Connect'})); return true; }
+  if (m.type === 'spySessionStarted' && sender.tab) { chrome.notifications.create('era-spy-active',{type:'basic',iconUrl:'icons/128.png',title:'Admin Spy Connect is active',message:'A group admin is viewing this browser tab. View-only. Open the extension to stop or revoke access.',priority:2}); }
+
   if (m.type === 'revokeGroupAccess' && !fromOffscreen) { revokeGroupAccess(m.groupId).then(()=>sendResponse({ok:true}),e=>sendResponse({ok:false,error:e?.message||'Could not revoke access'})); return true; }
   if (m.type === 'approveGroupJoin' && !fromOffscreen) { onApproveGroupJoin().then(() => sendResponse({ok:true}), (e) => sendResponse({ok:false,error:e?.message||'Approval failed'})); return true; }
   if (m.type === 'declineGroupJoin' && !fromOffscreen) { onDeclineGroupJoin().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
