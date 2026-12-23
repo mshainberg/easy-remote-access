@@ -19,6 +19,18 @@ jobs:
         run: |
           for file in extension/*.js; do node --check "$file"; done
           node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
+          python3 - <<'PY'
+          import re
+          html = open('cloudflare/index.html', encoding='utf-8').read()
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, re.S)
+          inline = [s for s in scripts if s.strip()]
+          if not inline:
+              raise SystemExit('No inline website script found to validate')
+          for i, script in enumerate(inline):
+              with open(f'/tmp/era-inline-{i}.js', 'w', encoding='utf-8') as f:
+                  f.write(script)
+          PY
+          for file in /tmp/era-inline-*.js; do node --check "$file"; done
       - name: Create ZIP with the two project folders
         run: zip -r /tmp/Easy-Remote-Access-v3.9.6.zip cloudflare extension
       - name: Upload ZIP artifact
