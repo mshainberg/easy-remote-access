@@ -1306,9 +1306,10 @@ async function requestAndStartSpyConnect(org,device,button){
  if(!state?.peer_id)throw new Error('The owner approved Spy Connect, but the device listener is not online yet. Ask them to keep the extension running and try again.');
  const {data:ticketData,error:ticketError}=await sb.rpc('create_group_spy_ticket',{p_group_id:org.id,p_device_id:device.id});
  if(ticketError)throw ticketError;
- button.textContent='Spy Connect active';
+ // Once the device owner approves, keep this dashboard action labeled
+ // "Spy Connection". Each launch still obtains a fresh one-use ticket.
+ button.textContent='Spy Connection';
  await startAdminSpyView(ticketData.peer_id,ticketData.ticket,org.name,org.id);
- button.textContent='Request Spy Connect';
 }
 async function startAdminSpyView(peerId,ticket,groupName,groupId){
  if(typeof Peer!=='function')throw new Error('PeerJS could not load. Reload the page and try again.');
@@ -1316,17 +1317,23 @@ async function startAdminSpyView(peerId,ticket,groupName,groupId){
  overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#050b18f5;color:white;display:flex;flex-direction:column;padding:18px;gap:12px;font:14px system-ui,sans-serif';
  const head=document.createElement('div');head.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px';
  const title=document.createElement('strong');title.textContent='Admin Spy Connect · '+groupName+' · View only';
- const close=document.createElement('button');close.textContent='← Back';close.title='Stop Spy Connect and return to the group dashboard';close.style.cssText='background:#0000ff;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer';head.append(title,close);
+ const controls=document.createElement('div');controls.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+ const actionStyle='background:#0000ff;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer';
+ const fullscreen=document.createElement('button');fullscreen.textContent='⛶ Fullscreen';fullscreen.title='View Spy Connect in fullscreen';fullscreen.style.cssText=actionStyle;
+ const close=document.createElement('button');close.textContent='← Back';close.title='Stop Spy Connect and return to the group dashboard';close.style.cssText=actionStyle;controls.append(fullscreen,close);head.append(title,controls);
  const note=document.createElement('div');note.textContent='Connecting to the opted-in device. This session is view-only; no keyboard or mouse control is available.';
- const video=document.createElement('video');video.autoplay=true;video.playsInline=true;video.style.cssText='width:100%;height:calc(100vh - 110px);object-fit:contain;background:#000;border-radius:9px';
+ const video=document.createElement('video');video.autoplay=true;video.playsInline=true;video.style.cssText='width:100%;height:calc(100vh - 110px);object-fit:contain;background:#000;border-radius:9px;flex:1;min-height:0';
  overlay.append(head,note,video);document.body.append(overlay);
+ fullscreen.onclick=async()=>{try{if(document.fullscreenElement===overlay)await document.exitFullscreen();else if(overlay.requestFullscreen)await overlay.requestFullscreen({navigationUI:'hide'});else note.textContent='Fullscreen is not supported by this browser.';}catch(e){note.textContent='Fullscreen is unavailable: '+(e.message||String(e));}};
+ const syncFullscreenLabel=()=>{fullscreen.textContent=document.fullscreenElement===overlay?'⤢ Exit fullscreen':'⛶ Fullscreen';};
+ document.addEventListener('fullscreenchange',syncFullscreenLabel);
  const peer=new Peer(undefined,{secure:true,config:{iceServers:[
  {urls:'stun:stun.cloudflare.com:3478'},
  {urls:'stun:stun.l.google.com:19302'},
  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
 ]}});const dummy=document.createElement('canvas');dummy.width=2;dummy.height=2;const dummyStream=dummy.captureStream(1);
  let call=null,closed=false;
- const finish=()=>{if(closed)return;closed=true;try{call&&call.close();}catch{}try{dummyStream.getTracks().forEach(t=>t.stop());}catch{}try{peer.destroy();}catch{}overlay.remove();};
+ const finish=()=>{if(closed)return;closed=true;document.removeEventListener('fullscreenchange',syncFullscreenLabel);if(document.fullscreenElement===overlay)document.exitFullscreen().catch(()=>{});try{call&&call.close();}catch{}try{dummyStream.getTracks().forEach(t=>t.stop());}catch{}try{peer.destroy();}catch{}overlay.remove();};
  close.onclick=finish;
  peer.on('open',()=>{call=peer.call(peerId,dummyStream,{metadata:{ticket,groupName,groupId}});if(!call){note.textContent='Could not create the view-only call.';return;}call.on('stream',stream=>{video.srcObject=stream;video.play().catch(()=>{});note.textContent='Connected · view-only. The device owner can stop or revoke access at any time.';});call.on('close',()=>{if(!closed){note.textContent='The device ended the viewing session.';setTimeout(finish,1200);}});call.on('error',e=>{note.textContent='Connection error: '+(e.message||'unknown error');});});
  peer.on('error',e=>{note.textContent='PeerJS error: '+(e.message||e.type||'unknown error');});
