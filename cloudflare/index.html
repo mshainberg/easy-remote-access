@@ -308,7 +308,8 @@
           <div class="card" id="groupAddPanel" hidden>
             <h2>Add a member</h2>
             <p>Enter their Easy Remote Access connection code or share link. This admin-initiated add skips the separate group-admin review; the person's extension still asks them to approve joining this group and granting its admins ongoing access to this device.</p>
-            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link" aria-label="Member connection code"><button id="groupScanQr" type="button" class="primary" title="Use this device camera to scan the member’s connection QR code">Scan member QR</button><button id="groupMemberRequest" class="primary">Request to add</button></div>
+            <div class="row"><button id="groupScanQr" type="button" class="primary" title="Use this device camera to scan the member’s connection QR code">Scan member QR</button></div>
+            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link" aria-label="Member connection code"><button id="groupMemberRequest" class="primary">Request to add</button></div>
             <div id="groupQrScanner" hidden style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px"><video id="groupQrVideo" autoplay muted playsinline style="position:relative;inset:auto;display:block;width:100%;height:auto;max-height:320px;object-fit:contain;background:#000;border-radius:6px;pointer-events:auto"></video><div class="row"><span id="groupQrStatus" class="dim" style="flex:1">Point the camera at the QR code.</span><button id="groupQrStop" type="button">Stop camera</button></div></div>
             <p id="groupMemberRequestStatus" class="err" role="status"></p>
           </div>
@@ -648,7 +649,7 @@ async function performConnect(adminConnect = null, historyIntent = null) {
       }
     }
     const send = (body) => relayPost(topic, body);
-    if(adminConnect){sb.rpc('create_group_admin_connect_request',{p_group_id:adminConnect.groupId,p_device_id:adminConnect.deviceId,p_viewer_id:vid}).then(({error})=>{if(error)reject(error);else setStatus('Request sent securely to the device extension. Waiting for its one-time approval if needed…');}).catch(reject);}else send(`R:${vid}:${deviceLabel()}`).catch((e)=>reject(e));
+    if(adminConnect){sb.rpc('create_group_admin_connect_request',{p_group_id:adminConnect.groupId,p_device_id:adminConnect.deviceId,p_viewer_id:vid}).then(async({error})=>{if(error){if(/Failed to fetch|network|fetch/i.test(error.message||'')){setStatus('Group approval service is unavailable; sending a standard connection request instead.');await send(`R:${vid}:${deviceLabel()}`);}else reject(error);}else setStatus('Request sent securely to the device extension. Waiting for its one-time approval if needed…');}).catch(async(e)=>{if(/Failed to fetch|network|fetch/i.test(e?.message||'')){try{setStatus('Group approval service is unavailable; sending a standard connection request instead.');await send(`R:${vid}:${deviceLabel()}`);}catch(sendError){reject(sendError);}}else reject(e);});}else send(`R:${vid}:${deviceLabel()}`).catch((e)=>reject(e));
 
     const offerCode = await result;
     clearTimeout(timer);
@@ -1196,7 +1197,16 @@ async function refreshOrgSession(){
       if(!membership){const {data:confirmedMembership,error:memErr}=await sb.from('organization_members').select('organization_id,role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;membership=confirmedMembership||null;}
       if(!membership){
         if(window.__joinInviteCode){showGroupConsent(org,false);return;}
-        showGroupAccessRequired(org);return;
+        // The extension bridge can deliver the device identity just after auth restoration.
+        // Wait briefly before showing an access-denied screen, then retry registration.
+        await new Promise(resolve=>setTimeout(resolve,1400));
+        if(detectedDeviceCode&&detectedDeviceSecret){
+          await autoRegisterDetectedDevice();
+          currentMemberships=await loadOrganizations();
+          membership=(currentMemberships||[]).find(m=>String(m.organization_id||'').toLowerCase()===String(org.id||'').toLowerCase()||String(m.organization?.slug||'').toLowerCase()===requestedSlug)||null;
+          if(!membership){const {data:retryMembership,error:retryError}=await sb.from('organization_members').select('organization_id,role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(retryError)throw retryError;membership=retryMembership||null;}
+        }
+        if(!membership){showGroupAccessRequired(org);return;}
       }
       await openOrganization(org,membership.role);
     } else { $('groupDashboard').hidden=true;$('groupHome').hidden=false; }
@@ -1286,8 +1296,8 @@ async function openOrganization(org,role){
     for(const device of owned){const dev=document.createElement('div');dev.className='member-device';const label=document.createElement('b');label.textContent=device.device_name;const state=document.createElement('span');state.className='dim';state.textContent=(device.is_online && device.last_seen_at && Date.now()-Date.parse(device.last_seen_at)<45000)?'Online':'Offline';dev.append(label,state);
       if(m.user_id!==orgUser.id && !(role==='admin'&&m.role==='admin')){const connect=document.createElement('button');connect.className='primary';connect.textContent='Connect';connect.onclick=async()=>{try{let adminConnect=null;if(role==='admin'){adminConnect={groupId:org.id,deviceId:device.id,adminName:usernameForAdmin()};} $('room').value=device.connection_code.slice(0,5)+'-'+device.connection_code.slice(5);showView('setup');await performConnect(adminConnect,{groupId:org.id,deviceId:device.id,mode:role==='admin'?'admin':'member'});}catch(e){alert(e.message);}};dev.append(connect);
         if(role==='admin'){
-          const spy=document.createElement('button');spy.textContent='Request Spy Connect';spy.style.marginLeft='6px';
-          spy.onclick=async()=>{spy.disabled=true;try{await requestAndStartSpyConnect(org,device,spy);}catch(e){alert(e.message||String(e));}finally{spy.disabled=false;}};
+          const spy=document.createElement('button');const spyApprovalKey='eraSpyApproved:'+org.id+':'+device.id;spy.textContent=localStorage.getItem(spyApprovalKey)==='1'?'Spy Connect':'Request Spy Connect';spy.style.marginLeft='6px';
+          spy.onclick=async()=>{spy.disabled=true;try{await requestAndStartSpyConnect(org,device,spy,spyApprovalKey);}catch(e){alert(e.message||String(e));}finally{spy.disabled=false;}};
           dev.append(spy);
         }
       }
@@ -1299,7 +1309,7 @@ async function openOrganization(org,role){
   updateDetectedDeviceCard();
 }
 
-async function requestAndStartSpyConnect(org,device,button){
+async function requestAndStartSpyConnect(org,device,button,approvalKey){
  const {data:requestId,error}=await sb.rpc('create_group_spy_request',{p_group_id:org.id,p_device_id:device.id});
  if(error)throw error;
  button.textContent='Waiting for approval…';
@@ -1307,16 +1317,15 @@ async function requestAndStartSpyConnect(org,device,button){
  while(Date.now()<until){
   const {data,error:statusError}=await sb.rpc('get_group_spy_request_status',{p_request_id:requestId});
   if(statusError)throw statusError;state=data||{};
-  if(state.status==='declined'||state.status==='expired'||state.status==='revoked')throw new Error('The device owner declined or the request expired.');
+  if(state.status==='declined'||state.status==='expired'||state.status==='revoked'){if(approvalKey)localStorage.removeItem(approvalKey);button.textContent='Request Spy Connect';throw new Error('The device owner declined or the request expired.');}
   if(state.status==='approved'&&state.peer_id)break;
   await new Promise(resolve=>setTimeout(resolve,2500));
  }
  if(!state?.peer_id)throw new Error('The owner approved Spy Connect, but the device listener is not online yet. Ask them to keep the extension running and try again.');
  const {data:ticketData,error:ticketError}=await sb.rpc('create_group_spy_ticket',{p_group_id:org.id,p_device_id:device.id});
  if(ticketError)throw ticketError;
- // Once the device owner approves, keep this dashboard action labeled
- // "Spy Connection". Each launch still obtains a fresh one-use ticket.
- button.textContent='Spy Connection';
+ // Keep the approved action labeled Spy Connect on subsequent dashboard renders.
+ if(approvalKey)localStorage.setItem(approvalKey,'1');button.textContent='Spy Connect';
  await startAdminSpyView(ticketData.peer_id,ticketData.ticket,org.name,org.id);
 }
 async function startAdminSpyView(peerId,ticket,groupName,groupId){
