@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const PENDING_MS = 120000;
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const fmt = (c) => c.slice(0, 5) + '-' + c.slice(5);
-const show = (id) => { for (const s of ['idle', 'request', 'share', 'sharing', 'groupJoinRequest']) $(s).hidden = s !== id; };
+const show = (id) => { for (const s of ['idle', 'request', 'share', 'sharing', 'groupJoinRequest', 'spyRequest']) $(s).hidden = s !== id; };
 const b64u = (bytes) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 
 let current = { code: null, link: '' };
@@ -19,7 +19,7 @@ function drawQr(link) {
 
 async function render(syncPreferences = false) {
   const st = await chrome.storage.local.get(['code','connectionMode','pwCustom']);
-  const ses = await chrome.storage.session.get(['pending', 'pendingGroupJoin', 'groupPage', 'ready', 'active']);
+  const ses = await chrome.storage.session.get(['pending', 'pendingGroupJoin', 'pendingSpy', 'groupPage', 'ready', 'active']);
   if (st.code && st.code !== current.code) {
     current.code = st.code;
     current.link = `${VIEWER_BASE.replace(/\/+$/, '')}/${st.code}`;
@@ -45,6 +45,8 @@ async function render(syncPreferences = false) {
   // hide the Accept/Decline prompt for a separate request that needs a human answer.
   const groupJoin = ses.pendingGroupJoin && Date.now()-ses.pendingGroupJoin.ts < PENDING_MS ? ses.pendingGroupJoin : null;
   if (groupJoin) { $('groupJoinWho').textContent=`Group: ${groupJoin.groupName} (/${groupJoin.groupSlug}) · Requested by: ${groupJoin.adminName}`; return show('groupJoinRequest'); }
+  const spyPending=ses.pendingSpy&&Date.now()-ses.pendingSpy.ts<600000?ses.pendingSpy:null;
+  if(spyPending){$('spyWho').textContent='Group: '+spyPending.groupName+' · Requested by: '+spyPending.adminName;return show('spyRequest');}
   const live = ses.pending && Date.now() - ses.pending.ts < PENDING_MS ? ses.pending : null;
   if (live) {
     $('reqMsg').textContent = live.admin ? `${live.label} from ${live.groupName||'this group'} wants to connect:` : 'A device wants to connect:';
@@ -57,7 +59,8 @@ async function render(syncPreferences = false) {
     $('shareWho').textContent = (ses.ready && ses.ready.title) || 'Shared tab';
     return show('sharing');
   }
-  renderAdmins(); // keep the approved-admin list and the "Managed by" banner live, not just at load
+  renderAdmins();
+  renderSpyPermissions();
   return show('idle');
 }
 
@@ -89,6 +92,19 @@ async function renderAdmins() {
     row.append(label, btn);
     list.appendChild(row);
   }
+}
+
+
+async function renderSpyPermissions(){
+ const {spyGroups}=await chrome.storage.local.get('spyGroups');const groups=spyGroups||{};
+ const ids=Object.keys(groups),list=$('spyPermissionList');list.innerHTML='';$('spyPermissionEmpty').hidden=ids.length>0;
+ for(const id of ids){
+  const row=document.createElement('div');row.className='row';row.style.justifyContent='space-between';
+  const label=document.createElement('span');label.textContent=groups[id].name||'Group';label.style.fontWeight='600';
+  const btn=document.createElement('button');btn.textContent='Revoke Spy Connect';btn.className='danger';
+  btn.addEventListener('click',async()=>{btn.disabled=true;const result=await chrome.runtime.sendMessage({type:'revokeSpyAccess',groupId:id});if(!result?.ok){$('err').textContent=result?.error||'Could not revoke Spy Connect.';btn.disabled=false;return;}$('err').textContent='Admin Spy Connect revoked for this group.';renderSpyPermissions();});
+  row.append(label,btn);list.append(row);
+ }
 }
 
 /* ---- idle ---- */
@@ -148,6 +164,8 @@ $('groupJoinAccept').addEventListener('click', async () => {
   finally { $('groupJoinAccept').disabled=false; }
 });
 $('groupJoinDecline').addEventListener('click', async () => { await chrome.runtime.sendMessage({type:'declineGroupJoin'}); render(); });
+$('spyAccept').addEventListener('click',async()=>{ $('spyAccept').disabled=true;const result=await chrome.runtime.sendMessage({type:'approveSpyRequest'});if(!result?.ok)$('err').textContent=result?.error||'Could not approve Spy Connect.';else $('err').textContent='View-only Spy Connect enabled. You can revoke it below at any time.';$('spyAccept').disabled=false;render();renderSpyPermissions(); });
+$('spyDecline').addEventListener('click',async()=>{const result=await chrome.runtime.sendMessage({type:'declineSpyRequest'});if(!result?.ok)$('err').textContent=result?.error||'Could not decline request.';render();});
 
 $('accept').addEventListener('click', async () => {
   const { pending } = await chrome.storage.session.get('pending');
@@ -200,7 +218,7 @@ async function start(persistent) {
 $('tab').addEventListener('click', () => start(false));   // retry button, shown only if the automatic start failed
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && Object.keys(changes).every(k => ['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwKey','pwSalt','pwCustom'].includes(k))) return;
+  if (area === 'local' && Object.keys(changes).every(k => ['notifyConnections','notifyGroups','autoOpenPopup','connectionMode','pwKey','pwSalt','pwCustom','spyGroups'].includes(k))) return;
   // Do not rebuild the popup when only preferences changed: this keeps focus and the
   // live checkbox state intact while the user is interacting with the settings.
   render(false);
