@@ -1095,7 +1095,7 @@ function showView(view) {
 const SUPABASE_URL = 'https://vamsegwlozudrqljuznu.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qY58piLRj6JWRGRuTXT3qg_Z1FQg3aP';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, pendingConsentIsExistingMember = false, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null;
+let orgUser = null, selectedOrg = null, selectedRole = null, pendingConsentOrg = null, pendingConsentIsExistingMember = false, detectedDeviceCode = null, detectedDeviceSecret = null, detectedDeviceRegisteredFor = null, groupJoinPoll = null, groupJoinTimeout = null;
 function applyTheme(){ const theme=localStorage.getItem('eraTheme')||'light'; const accent=localStorage.getItem('eraAccent')||'#0000ff'; document.body.classList.toggle('dark',theme==='dark'); document.body.style.setProperty('--text',accent); document.body.style.setProperty('--line',accent); document.body.style.setProperty('--dim',theme==='dark'?'#aab4d6':accent); for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).value=theme; for(const id of ['accentColor','globalAccentColor']) if($(id)) $(id).value=accent; }
 applyTheme();
 for(const id of ['themeSelect','globalThemeSelect']) if($(id)) $(id).onchange=()=>{localStorage.setItem('eraTheme',$(id).value);applyTheme();};
