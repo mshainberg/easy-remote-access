@@ -54,7 +54,11 @@ async function publishPeer(id){
 }
 async function startPeer(){
  if(peer){try{peer.destroy();}catch{}peer=null;}
- peer=new Peer(undefined,{secure:true,debug:1});
+ peer=new Peer(undefined,{secure:true,debug:1,config:{iceServers:[
+ {urls:'stun:stun.cloudflare.com:3478'},
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+]}});
  peer.on('open',async id=>{ $('peerStatus').textContent='PeerJS listener online.';status('Enabled · waiting for an authorized admin');await publishPeer(id); });
  peer.on('call',call=>acceptCall(call));
  peer.on('disconnected',()=>{ $('peerStatus').textContent='Reconnecting to PeerJS…';try{peer.reconnect();}catch{}});
