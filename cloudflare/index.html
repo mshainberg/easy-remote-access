@@ -308,7 +308,7 @@
           <div class="card" id="groupAddPanel" hidden>
             <h2>Add a member</h2>
             <p>Enter their Easy Remote Access connection code or share link. This admin-initiated add skips the separate group-admin review; the person's extension still asks them to approve joining this group and granting its admins ongoing access to this device.</p>
-            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link" aria-label="Member connection code"><button id="groupScanQr" type="button">Scan QR</button><button id="groupMemberRequest" class="primary">Request to add</button></div>
+            <div class="row"><input id="groupMemberCode" type="text" placeholder="Connection code or share link" aria-label="Member connection code"><button id="groupScanQr" type="button" class="primary" title="Use this device camera to scan the member’s connection QR code">Scan member QR</button><button id="groupMemberRequest" class="primary">Request to add</button></div>
             <div id="groupQrScanner" hidden style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px"><video id="groupQrVideo" autoplay muted playsinline style="position:relative;inset:auto;display:block;width:100%;height:auto;max-height:320px;object-fit:contain;background:#000;border-radius:6px;pointer-events:auto"></video><div class="row"><span id="groupQrStatus" class="dim" style="flex:1">Point the camera at the QR code.</span><button id="groupQrStop" type="button">Stop camera</button></div></div>
             <p id="groupMemberRequestStatus" class="err" role="status"></p>
           </div>
@@ -1181,10 +1181,17 @@ async function refreshOrgSession(){
     $('accountSaveUsername').onclick=async()=>{try{const username=$('accountNewUsername').value.trim().toLowerCase();if(!/^[a-z0-9_][a-z0-9_.-]{2,31}$/.test(username))throw new Error('Use 3–32 valid username characters.');const {error}=await sb.rpc('update_my_username',{p_username:username});if(error)throw error;await sb.auth.updateUser({data:{username}});$('accountError').textContent='Username updated.';await refreshOrgSession();}catch(e){$('accountError').textContent=e.message;}};
     $('accountSavePassword').onclick=async()=>{try{const password=$('accountNewPassword').value;if(password.length<8)throw new Error('Use at least 8 characters.');const {error}=await sb.auth.updateUser({password});if(error)throw error;$('accountNewPassword').value='';$('accountError').textContent='Password changed.';}catch(e){$('accountError').textContent=e.message;}};
     $('accountDelete').onclick=async()=>{if(!confirm('Permanently delete your account and all group memberships and registered devices? This cannot be undone.'))return;try{const {error}=await sb.rpc('delete_my_account');if(error)throw error;await sb.auth.signOut();location.href='/';}catch(e){$('accountError').textContent=e.message;}};
-    const currentMemberships=await loadOrganizations();
+    let currentMemberships=await loadOrganizations();
     if(window.__requestedOrgSlug){
       const requestedSlug=String(window.__requestedOrgSlug||'').toLowerCase().trim();const {data:org,error:orgErr}=await sb.from('organizations').select('id,name,slug,created_at').eq('slug',requestedSlug).maybeSingle();if(orgErr)throw new Error('Could not load this group: '+orgErr.message); 
       if(!org){$('groupRouteError').textContent='This group link was not found. Check the address with the person who shared it.';$('groupHome').hidden=false;$('groupDashboard').hidden=true;return;}
+      // If the extension approved an add-by-code before the person created an ERA account,
+      // claim the pending approval now and reload memberships before showing an access error.
+      if(detectedDeviceCode&&detectedDeviceSecret){
+        const {error:claimError}=await sb.rpc('register_my_device',{p_device_name:deviceLabel(),p_connection_code:detectedDeviceCode,p_device_secret:detectedDeviceSecret});
+        if(!claimError){detectedDeviceRegisteredFor=orgUser.id+':'+detectedDeviceCode;currentMemberships=await loadOrganizations();}
+        else console.warn('Pending group invitation claim:',claimError.message);
+      }
       let membership=(currentMemberships||[]).find(m=>String(m.organization_id||'').toLowerCase()===String(org.id||'').toLowerCase()||String(m.organization?.slug||'').toLowerCase()===requestedSlug)||null;
       if(!membership){const {data:confirmedMembership,error:memErr}=await sb.from('organization_members').select('organization_id,role').eq('organization_id',org.id).eq('user_id',orgUser.id).maybeSingle();if(memErr)throw memErr;membership=confirmedMembership||null;}
       if(!membership){
@@ -1367,9 +1374,9 @@ let groupQrStream=null,groupQrFrame=0,groupQrRunning=false;
 function stopGroupQrScanner(){groupQrRunning=false;if(groupQrFrame)cancelAnimationFrame(groupQrFrame);groupQrFrame=0;if(groupQrStream){groupQrStream.getTracks().forEach(track=>track.stop());groupQrStream=null;}const video=$('groupQrVideo');if(video)video.srcObject=null;if($('groupQrScanner'))$('groupQrScanner').hidden=true;}
 async function startGroupQrScanner(){
  const panel=$('groupQrScanner'),video=$('groupQrVideo'),status=$('groupQrStatus');panel.hidden=false;
- if(!('BarcodeDetector' in window)){status.textContent='QR scanning is not supported by this browser. Enter the code or share link manually.';return;}
+ if(!('BarcodeDetector' in window)){status.textContent='This browser does not support built-in QR scanning. Update Chrome or enter the connection code/share link manually.';return;}
  if(!navigator.mediaDevices?.getUserMedia){status.textContent='Camera access is unavailable. Enter the code manually.';return;}
- try{const detector=new BarcodeDetector({formats:['qr_code']});groupQrStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});video.srcObject=groupQrStream;await video.play();groupQrRunning=true;status.textContent="Point the camera at the member's connection QR code.";
+ try{const detector=new BarcodeDetector({formats:['qr_code']});groupQrStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});video.srcObject=groupQrStream;await video.play();groupQrRunning=true;status.textContent="Camera on. Hold the member's QR code inside the frame.";
   const scan=async()=>{if(!groupQrRunning)return;try{if(video.readyState>=2){const codes=await detector.detect(video);for(const item of codes){const code=extractRoomFromInput(item.rawValue||'');if(code){$('groupMemberCode').value=code.slice(0,5)+'-'+code.slice(5);status.textContent='QR code scanned. Ready to request access.';stopGroupQrScanner();$('groupMemberCode').focus();return;}}}}catch(e){status.textContent='Scanning… keep the QR code inside the camera view.';}if(groupQrRunning)groupQrFrame=requestAnimationFrame(scan);};
   groupQrFrame=requestAnimationFrame(scan);
  }catch(e){stopGroupQrScanner();panel.hidden=false;status.textContent='Could not start the camera: '+(e.message||String(e));}
