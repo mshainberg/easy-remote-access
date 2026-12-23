@@ -12,13 +12,13 @@ async function captureTab(targetTabId,initialStreamId=null){
  const id=Number(targetTabId);if(!Number.isInteger(id))throw new Error('No approved browser tab was selected.');
  let streamId=initialStreamId;if(!streamId)streamId=await chrome.tabCapture.getMediaStreamId({targetTabId:id});
  const next=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:streamId,maxWidth:1280,maxHeight:800,maxFrameRate:15}}});
- const nextTrack=next.getVideoTracks()[0];nextTrack.contentHint='detail';
+ const nextTrack=next.getVideoTracks()[0];if(!nextTrack||nextTrack.readyState!=='live'){next.getTracks().forEach(t=>t.stop());throw new Error('Chrome did not provide a live video track. Click the website tab and approve Spy Connect again.');}nextTrack.contentHint='detail';
  if(activeCall?.peerConnection){const sender=activeCall.peerConnection.getSenders().find(s=>s.track?.kind==='video');if(sender)await sender.replaceTrack(nextTrack);}
- if(stream)stream.getTracks().forEach(t=>t.stop());stream=next;video.srcObject=next;video.hidden=false;tabId=id;lastContentTabId=id;
+ if(stream)stream.getTracks().forEach(t=>t.stop());stream=next;video.srcObject=next;video.hidden=false;await video.play().catch(()=>{});tabId=id;lastContentTabId=id;
 }
 async function startCapture(initialStreamId,initialTabId){
  hostPageTabId=(await chrome.tabs.getCurrent())?.id??null;
- if(!initialStreamId||!initialTabId)throw new Error('Approve Spy Connect again from the extension popup so Chrome can authorize tab capture.');
+ if(!initialStreamId||!initialTabId)throw new Error('Click a regular website tab, then approve Spy Connect again from the extension popup. Chrome pages cannot be captured.');
  await captureTab(initialTabId,initialStreamId);
 }
 chrome.tabs.onActivated.addListener(async info=>{
