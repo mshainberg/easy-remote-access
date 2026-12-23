@@ -1318,7 +1318,11 @@ async function startAdminSpyView(peerId,ticket,groupName,groupId){
  const note=document.createElement('div');note.textContent='Connecting to the opted-in device. This session is view-only; no keyboard or mouse control is available.';
  const video=document.createElement('video');video.autoplay=true;video.playsInline=true;video.style.cssText='width:100%;height:calc(100vh - 110px);object-fit:contain;background:#000;border-radius:9px';
  overlay.append(head,note,video);document.body.append(overlay);
- const peer=new Peer(undefined,{secure:true});const dummy=document.createElement('canvas');dummy.width=2;dummy.height=2;const dummyStream=dummy.captureStream(1);
+ const peer=new Peer(undefined,{secure:true,config:{iceServers:[
+ {urls:'stun:stun.cloudflare.com:3478'},
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+]}});const dummy=document.createElement('canvas');dummy.width=2;dummy.height=2;const dummyStream=dummy.captureStream(1);
  let call=null,closed=false;
  const finish=()=>{if(closed)return;closed=true;try{call&&call.close();}catch{}try{dummyStream.getTracks().forEach(t=>t.stop());}catch{}try{peer.destroy();}catch{}overlay.remove();};
  close.onclick=finish;
