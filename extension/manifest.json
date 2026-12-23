@@ -23,12 +23,12 @@
   },
   "permissions": [
     "activeTab",
-    "debugger",
     "tabs",
     "storage",
     "offscreen",
     "alarms",
-    "notifications"
+    "notifications",
+    "tabCapture"
   ],
   "host_permissions": [
     "https://easy-remote-access.pages.dev/*",
