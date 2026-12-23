@@ -95,7 +95,7 @@ window.addEventListener('beforeunload',()=>{if(activeCall||stream)chrome.runtime
  const params=new URLSearchParams(location.search);
  if(params.get('streamId')&&params.get('tabId')){
   try{
-   await startCapture(params.get('tabId'),params.get('streamId'));
+   await startCapture(params.get('streamId'),params.get('tabId'));
    $('active').hidden=false;$('stop').disabled=false;
    $('activeNotice').innerHTML='<strong>Capture is ready. Waiting for the authorized admin to connect.</strong>';
    status('Capture ready · waiting for admin');
