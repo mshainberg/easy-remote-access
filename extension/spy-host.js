@@ -108,6 +108,7 @@ async function refreshGroups(){
  if(!peer||peer.destroyed)await startPeer();else if(peer.open)await publishPeer(peer.id);
 }
 $('stop').onclick=()=>stopCapture();
+$('back').onclick=async()=>{await stopCapture();if(lastContentTabId!=null)chrome.tabs.update(lastContentTabId,{active:true}).catch(()=>{});};
 chrome.runtime.onMessage.addListener(m=>{if(m?.type==='spy-refresh')refreshGroups();if(m?.type==='stopSpySession')stopCapture();});
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.spyGroups)refreshGroups();});
 window.addEventListener('beforeunload',()=>{if(activeCall)chrome.runtime.sendMessage({type:'spySessionEnded'}).catch(()=>{});try{if(peer)peer.destroy();}catch{}if(attached&&tabId!=null)chrome.debugger.detach({tabId});});
