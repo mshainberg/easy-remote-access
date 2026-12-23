@@ -1199,7 +1199,7 @@ async function refreshOrgSession(){
         if(window.__joinInviteCode){showGroupConsent(org,false);return;}
         // The extension bridge can deliver the device identity just after auth restoration.
         // Wait briefly before showing an access-denied screen, then retry registration.
-        await new Promise(resolve=>setTimeout(resolve,1400));
+        await new Promise(resolve=>setTimeout(resolve,2200));
         if(detectedDeviceCode&&detectedDeviceSecret){
           await autoRegisterDetectedDevice();
           currentMemberships=await loadOrganizations();
