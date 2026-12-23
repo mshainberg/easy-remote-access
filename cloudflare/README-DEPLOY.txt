@@ -23,3 +23,13 @@ Legal pages added: /privacy and /terms. Deploy the entire cloudflare/ folder so 
 
 
 Multi-group and account deletion update: run the full cloudflare/supabase-migration.sql file in Supabase SQL Editor, then deploy the updated cloudflare/ folder to Cloudflare Pages. Existing single-group device assignments are copied into organization_devices automatically by the migration.
+
+
+ADMIN SPY CONNECT (v3.9.6)
+- Deploy the updated cloudflare/ folder and replace/reload the extension from extension/.
+- Run the FULL updated cloudflare/supabase-migration.sql file in Supabase SQL Editor. Back up the database first.
+- Admins can request Spy Connect from a member device card. The device owner must approve in the extension popup.
+- Approval is separate from regular group-admin connection access. Spy Connect is view-only, per group and device, and can be revoked in the extension popup.
+- When a session is active, the device displays an active-session notice, a toolbar badge, and a Chrome debugging indicator. The pinned Spy Connect tab also shows status. The owner can stop a session or revoke access.
+- PeerJS is bundled locally in the extension (MV3 does not load remote JavaScript in extension pages). The website uses the PeerJS CDN for the admin viewer. PeerJS Cloud is used for signaling; media is sent peer-to-peer when the network permits.
+- This feature has not yet been tested end-to-end on two separate devices. Verify the migration, extension approval prompt, start/stop, and revoke behavior before relying on it in an office environment.
